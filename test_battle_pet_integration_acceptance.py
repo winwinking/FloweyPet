@@ -419,9 +419,9 @@ shown = []
 pet.dm.show_requested.connect(lambda segs, cat: shown.append((cat, segs)))
 pet._on_battle_say("hit")
 _hit_pool = __import__("json").load(open(ROOT / "dialogues_battle.json", encoding="utf-8"))["hit"]
-check("say(hit): 小花说 dialogues_battle.json 里 hit 池的一句(文字和表情都来自池)",
+check("say(hit): 小花说 dialogues_battle.json 里 hit 池的一句(各段文字和各段表情都来自池)",
       len(shown) == 1 and shown[0][0] == "battle_hit"
-      and {"text": shown[0][1][0]["text"], "face": shown[0][1][0]["face"]} in _hit_pool, str(shown))
+      and shown[0][1] in [[{"text": t_, "face": f_} for t_, f_ in zip(e["text"], e["face"])] for e in _hit_pool], str(shown))
 for _ in range(30):
     pet._on_battle_say("hit")
 check("连续被打中 30 次: 小花正说话时全部丢掉,不排队", len(shown) == 1 and len(pet.dm._queue) == 0, f"shown={len(shown)} queue={len(pet.dm._queue)}")

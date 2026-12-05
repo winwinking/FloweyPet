@@ -34,7 +34,7 @@ import api_chat
 from api_chat import DEFAULT_BASE_URL, DEFAULT_MODEL
 from api_settings_panel import ApiSettingsPanel
 import battle_rules
-from battle_lines import BattleLines
+from battle_lines import BattleLines, to_segments
 from battle_window import BattleWindow
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
@@ -1769,7 +1769,7 @@ class PetWindow(QWidget):
         entry = lines.pick(line)
         if entry is None:
             return  # no such pool / file missing: stay quiet, the battle goes on
-        segments = [{"text": entry["text"], "face": entry["face"]}]
+        segments = to_segments(entry)  # one segment per sentence piece, each with its own face
         priority = PRI_CHAT if line in BATTLE_SAY_QUEUED else PRI_CLICK
         self.dm.speak("battle_" + line, segments, priority=priority)
 

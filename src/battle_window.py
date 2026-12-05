@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import QWidget
 
 import battle_rules as rules
 from battle_assets import BattleAssets
+from battle_lines import join_text
 from fonts import pixel_font
 from win_zorder import apply_topmost
 
@@ -394,7 +395,7 @@ class BattleWindow(QWidget):
         if self._lines is not None:
             entry = self._lines.pick(line)
             if entry is not None:
-                return entry["text"]
+                return join_text(entry)  # 各段拼起来显示
         return SAY_PLACEHOLDER % line
 
     def _on_death(self, data):
