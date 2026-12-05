@@ -22,6 +22,7 @@ REQUIRED = [
     "FloweyPet.exe",
     "dialogue.json",
     "dialogues_anticheat.json",
+    "dialogues_battle.json",
     "dialogues_chase.json",
     "dialogues_chat.json",
     "dialogues_flirt.json",

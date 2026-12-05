@@ -1,0 +1,178 @@
+{
+  "_readme": "战斗（躲颗粒）时小花说的台词池。格式同 dialogue.json：每条是 {text, face}，face 可以是单个表情名，或表情名数组（打字过程中依次切换）。表情名必须和 assets/faces 下的文件夹名完全一致，不存在的会退回 neutral。\n池名和战斗规则里的 say 事件一一对应：start 开局；hit 被打中（50% 概率、8 秒冷却，且小花正在说话时会被丢掉）；soul 红心变蓝；m1 / m5 / m10 撑过 1 / 5 / 10 分钟；death 被打倒；record 破纪录。每个池里随机抽一句，不会连续两次抽到同一句（池里只有一句时除外）。",
+  "start": [
+    {
+      "text": "Howdy~准备好了吗？看你的样子好像没有呢~没关系~我等你~",
+      "face": [
+        "smile",
+        "ingratiating",
+        "creepy"
+      ]
+    },
+    {
+      "text": "嘻嘻~在这个世界里，可是杀或被杀哦~你选哪个？",
+      "face": [
+        "grin",
+        "creepy",
+        "smirk"
+      ]
+    },
+    {
+      "text": "来吧来吧~让我看看你是什么水平的人类~",
+      "face": [
+        "grin",
+        "wink"
+      ]
+    },
+    {
+      "text": "好久没运动了~你来当我的沙包吧~开玩笑的~……大概~",
+      "face": [
+        "sheepish_smile",
+        "sneaky_grin",
+        "creepy"
+      ]
+    }
+  ],
+  "hit": [
+    {
+      "text": "我都已经把弹幕放慢了你还被打中？你是不是在玩我？",
+      "face": [
+        "gritted_teeth",
+        "worry"
+      ]
+    },
+    {
+      "text": "你在发抖吗？别怕嘛~我会温柔的~……才怪。",
+      "face": [
+        "ingratiating",
+        "creepy",
+        "evil"
+      ]
+    },
+    {
+      "text": "加油哦~你死了我就没得玩了~撑久一点嘛~",
+      "face": [
+        "smile",
+        "frown",
+        "wink"
+      ]
+    }
+  ],
+  "soul": [
+    {
+      "text": "变蓝了~现在你只能跳。",
+      "face": [
+        "sneaky_grin",
+        "wink"
+      ]
+    },
+    {
+      "text": "重力是个好东西。对我来说。",
+      "face": [
+        "calm",
+        "smirk"
+      ]
+    }
+  ],
+  "m1": [
+    {
+      "text": "噢？全躲了？……有点意思。那这样呢？",
+      "face": [
+        "shocked",
+        "smirk",
+        "creepy"
+      ]
+    },
+    {
+      "text": "嘿。你比我想的厉害。但也就到此为止了。",
+      "face": [
+        "serious",
+        "sneaky_grin",
+        "evil"
+      ]
+    }
+  ],
+  "m5": [
+    {
+      "text": "你没有别的事做吗？比如……不要这么擅长躲我的子弹？",
+      "face": [
+        "frown",
+        "gritted_teeth",
+        "angry"
+      ]
+    },
+    {
+      "text": "不错不错。你让我想认真一下了。这是夸奖。也是警告。",
+      "face": [
+        "calm",
+        "serious",
+        "evil"
+      ]
+    }
+  ],
+  "m10": [
+    {
+      "text": "嘁——你怎么还没死？我明明加了三倍的量了。",
+      "face": [
+        "gritted_teeth",
+        "shocked",
+        "angry"
+      ]
+    },
+    {
+      "text": "好啊好啊~越来越有意思了~那我也加点料~",
+      "face": [
+        "grin",
+        "maniac",
+        "creepy"
+      ]
+    }
+  ],
+  "death": [
+    {
+      "text": "又死了？你真的有在躲吗？",
+      "face": [
+        "smirk",
+        "frown"
+      ]
+    },
+    {
+      "text": "倒了。真快。我还没热身呢。",
+      "face": [
+        "neutral",
+        "sheepish_smile"
+      ]
+    },
+    {
+      "text": "啊~又碎了~你的灵魂真脆啊~",
+      "face": [
+        "grin",
+        "sneaky_grin"
+      ]
+    },
+    {
+      "text": "你的躲避能力和你的审美一样糟糕。",
+      "face": [
+        "smirk",
+        "frown"
+      ]
+    }
+  ],
+  "record": [
+    {
+      "text": "新纪录？哼。下次我就不放水了。",
+      "face": [
+        "shocked",
+        "gritted_teeth",
+        "lie"
+      ]
+    },
+    {
+      "text": "……比上次久。我记住了。",
+      "face": [
+        "neutral",
+        "smirk"
+      ]
+    }
+  ]
+}

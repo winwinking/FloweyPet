@@ -41,6 +41,7 @@ def main(argv=None):
     from PyQt6.QtWidgets import QApplication
 
     app = QApplication(sys.argv[:1])
+    from battle_lines import BattleLines
     from battle_window import BattleWindow
 
     audio = None
@@ -51,7 +52,7 @@ def main(argv=None):
         audio = AudioManager()
         sfx = {"sfx_play": audio.play_battle_sfx, "sfx_stop": audio.stop_battle_music}
     win = BattleWindow(difficulty=args.difficulty, practice=args.practice, god=args.god,
-                       scale=args.scale, seed=args.seed, always_on_top=not args.no_topmost, **sfx)
+                       scale=args.scale, seed=args.seed, always_on_top=not args.no_topmost, lines=BattleLines(), **sfx)
     win.closed.connect(app.quit)
     if audio is not None:
         win.closed.connect(audio.release_battle_sounds)

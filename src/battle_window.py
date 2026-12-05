@@ -76,13 +76,15 @@ class BattleWindow(QWidget):
     said = pyqtSignal(str)  # 规则层的 say 事件(台词池名,如 "hit"),附着在小花上时由小花来说
 
     def __init__(self, difficulty="normal", practice="auto", god=False, scale=2, seed=None,
-                 always_on_top=True, assets=None, parent=None, attached=False, sfx_play=None, sfx_stop=None):
+                 always_on_top=True, assets=None, parent=None, attached=False, sfx_play=None, sfx_stop=None,
+                 lines=None):
         if difficulty not in rules.DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         if int(scale) < 1:
             raise ValueError("scale must be a positive integer")
         self._pin = always_on_top
         self._attached = bool(attached)
+        self._lines = lines  # 预览用:battle_lines.BattleLines,没有就退回占位文字
         self._sfx_play = sfx_play  # callable(name) 或 None(预览没有声音)
         self._sfx_stop = sfx_stop  # callable() 立刻停掉 game over 音乐,或 None
         self._speaker_origin = (160.0, 96.0)  # 逻辑坐标;默认是网页版小花占位框的位置
@@ -351,7 +353,7 @@ class BattleWindow(QWidget):
         for e in events:
             if e.kind == rules.EV_SAY:
                 if not self._attached:
-                    self._bubble = [SAY_PLACEHOLDER % e.data["line"], BUBBLE_SECONDS]
+                    self._bubble = [self._bubble_text(e.data["line"]), BUBBLE_SECONDS]
                 self.said.emit(e.data["line"])
             elif e.kind == rules.EV_HIT:
                 self._sfx("heart_crack" if e.data["fatal"] else "hurt")
@@ -361,6 +363,14 @@ class BattleWindow(QWidget):
                 self._sfx("soul_blue_fall")
             elif e.kind == rules.EV_DEATH:
                 self._on_death(e.data)
+
+    def _bubble_text(self, line):
+        """预览窗口里气泡的文字:有台词池就抽一句,读不到再退回占位文字。"""
+        if self._lines is not None:
+            entry = self._lines.pick(line)
+            if entry is not None:
+                return entry["text"]
+        return SAY_PLACEHOLDER % line
 
     def _on_death(self, data):
         snap = self._battle.snapshot()

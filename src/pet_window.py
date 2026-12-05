@@ -33,7 +33,8 @@ import flirt as flirt_dialogue
 import api_chat
 from api_chat import DEFAULT_BASE_URL, DEFAULT_MODEL
 from api_settings_panel import ApiSettingsPanel
-from battle_window import SAY_PLACEHOLDER, BattleWindow
+from battle_lines import BattleLines
+from battle_window import BattleWindow
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
 from config import DEFAULT_PET_SIZE_TIERS, DEFAULTS as CONFIG_DEFAULTS
@@ -143,17 +144,11 @@ def _close_battle(pet):
         win.close()
 
 
-# Placeholder lines Flowey says during a battle. TEMPORARY: the text comes
-# from battle_window.SAY_PLACEHOLDER and goes away once the real line pools
-# are in a JSON file; only the face / queueing policy below is meant to stay.
-# the "line" names are battle_rules' say events. start/death/record are
-# queued behind whatever is showing; everything else (hit, soul, milestones)
-# is dropped when Flowey is already talking, so a hit streak can never pile
-# up a long queue of stale lines.
-BATTLE_SAY_FACES = {
-    "start": "smirk", "hit": "angry", "soul": "smirk", "m1": "smile", "m5": "smile",
-    "m10": "really_smile", "death": "grin", "record": "shocked",
-}
+# Flowey's battle lines come from dialogues_battle.json (battle_lines.py), one
+# pool per battle_rules say event. start/death/record are queued behind
+# whatever is showing; everything else (hit, soul, milestones) is dropped when
+# Flowey is already talking, so a hit streak can never pile up a queue of
+# stale lines.
 BATTLE_SAY_QUEUED = ("start", "death", "record")
 # Where on the pet the pellets come from: horizontally centred, 35% down
 # from the top (the head, not the stem).
@@ -225,6 +220,7 @@ class PetWindow(QWidget):
         self._chat_box = None  # created lazily by _open_chat; there is only ever one
         self._api_panel = None  # the 「API 设置」 panel, created by _open_api_settings; only ever one open
         self._battle_win = None  # the 战斗 window (battle_window.BattleWindow); only ever one
+        self._battle_lines = None  # battle_lines.BattleLines, loaded on the first line spoken
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
         self._chat_sent_times = []  # clock readings of requests actually sent (local rate limit)
@@ -1745,7 +1741,14 @@ class PetWindow(QWidget):
         bubble (placeholder text for now)."""
         if self._pending_quit:
             return
-        segments = [{"text": SAY_PLACEHOLDER % line, "face": BATTLE_SAY_FACES.get(line, "neutral")}]
+        lines = getattr(self, "_battle_lines", None)
+        if not isinstance(lines, BattleLines):  # also replaces a MagicMock auto-attribute on a test stand-in
+            lines = BattleLines()
+            self._battle_lines = lines
+        entry = lines.pick(line)
+        if entry is None:
+            return  # no such pool / file missing: stay quiet, the battle goes on
+        segments = [{"text": entry["text"], "face": entry["face"]}]
         priority = PRI_CHAT if line in BATTLE_SAY_QUEUED else PRI_CLICK
         self.dm.speak("battle_" + line, segments, priority=priority)
 
