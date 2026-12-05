@@ -18,7 +18,8 @@ StrongFocus,不带 WindowDoesNotAcceptFocus / WA_ShowWithoutActivating
 - 附着在小花上(attached=True,由 PetWindow 打开):不画占位框和窗口内气泡,
   say 事件只通过 said 信号交给小花本人用对话框说;发射点(speakers[0].origin)
   由 set_speaker_from_screen 用小花的屏幕位置换算,并夹到打得到框的范围内。
-一局结束只发 run_finished 信号,最高纪录只在窗口存活期间记在内存里。
+一局结束只发 run_finished 信号(无敌模式不发);三档历史最高由 PetWindow 在开窗时传进来、
+结束时通过信号交回去存盘,窗口自己不落盘。
 """
 import math
 import random
@@ -73,11 +74,12 @@ KEY_PAUSE = (Qt.Key.Key_P, Qt.Key.Key_Escape)
 class BattleWindow(QWidget):
     closed = pyqtSignal()
     run_finished = pyqtSignal(str, float, bool)  # 难度, 坚持秒数, 是否打破旧纪录
+    difficulty_chosen = pyqtSignal(str)  # 开一局时发:这一局选的难度(PetWindow 用它记住上次的难度)
     said = pyqtSignal(str)  # 规则层的 say 事件(台词池名,如 "hit"),附着在小花上时由小花来说
 
     def __init__(self, difficulty="normal", practice="auto", god=False, scale=2, seed=None,
                  always_on_top=True, assets=None, parent=None, attached=False, sfx_play=None, sfx_stop=None,
-                 lines=None):
+                 lines=None, best=None):
         if difficulty not in rules.DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         if int(scale) < 1:
@@ -101,7 +103,9 @@ class BattleWindow(QWidget):
         self._seed = seed
         self._assets = assets if assets is not None else BattleAssets()
         self._difficulty = difficulty
-        self._best = {}  # 难度 -> 本次窗口存活期间的最高秒数(不落盘)
+        # 难度 -> 最高坚持秒数。开窗时由 PetWindow 按 stats 里存的三档传进来(窗口自己不落盘);
+        # 之后每局结束更新。
+        self._best = self._clean_best(best)
         self._games = 0
 
         self._state = STATE_READY
@@ -267,6 +271,16 @@ class BattleWindow(QWidget):
     def difficulty(self):
         return self._difficulty
 
+    @staticmethod
+    def _clean_best(best):
+        out = {}
+        if isinstance(best, dict):  # 不是 dict(比如测试替身上的 MagicMock)就当没有
+            for d in rules.DIFFICULTY_ORDER:
+                v = best.get(d)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+                    out[d] = float(v)
+        return out
+
     def best_for(self, difficulty):
         return self._best.get(difficulty, 0.0)
 
@@ -285,6 +299,7 @@ class BattleWindow(QWidget):
         self._paused_by_focus = False
         self._state = STATE_PLAYING
         self._stop_music()  # 结束画面点"再来一局"时 game over 音乐立刻停
+        self.difficulty_chosen.emit(self._difficulty)
         events = self._battle.start()
         if point is not None:
             self._battle.point_to(point[0], point[1])
@@ -383,7 +398,8 @@ class BattleWindow(QWidget):
         self._best[self._difficulty] = self._battle.best
         self._last_result = (data["time"], bool(data["is_record"]))
         self._apply_cursor()
-        self.run_finished.emit(self._difficulty, float(data["time"]), bool(data["is_record"]))
+        if not self._god:  # 无敌(测试)模式不记纪录
+            self.run_finished.emit(self._difficulty, float(data["time"]), bool(data["is_record"]))
 
     def _advance_death(self, dt):
         before = self._death_t

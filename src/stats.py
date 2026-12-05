@@ -45,7 +45,12 @@ DEFAULTS = {
     "ut_first_seen": False,  # UNDERTALE launch-egg "first ever" line already shown, see game_detector.py
     "dr_first_seen": False,  # DELTARUNE launch-egg "first ever" line already shown, see game_detector.py
     "game_egg_trigger_count": 0,  # total game launch/exit egg lines triggered (not shown-count -- see game_detector._trigger)
+    # 战斗(躲颗粒)每个难度的最高坚持秒数(保留 1 位小数)。嵌套 dict 会被 _deep_merge 逐键补默认值,
+    # 所以老 stats.json 没有这个键、或只有其中一档,都会自动补齐。无敌(测试)模式不记。
+    "battle_best": {"gentle": 0.0, "normal": 0.0, "evil": 0.0},
 }
+
+BATTLE_DIFFICULTIES = ("gentle", "normal", "evil")
 
 
 def _deep_merge(defaults, loaded):
@@ -189,6 +194,36 @@ class Stats(QObject):
         self.data["flirt_count"] = 0
         self.data["flirt_stats_schema"] = 2
         self.save()
+
+    # --------------------------------------------------------------- battle
+    def battle_best(self):
+        """{难度: 最高秒数} 三档都有(缺的/坏的按 0.0),是拷贝,改它不会改 stats。"""
+        raw = self.data.get("battle_best")
+        raw = raw if isinstance(raw, dict) else {}
+        out = {}
+        for d in BATTLE_DIFFICULTIES:
+            v = raw.get(d, 0.0)
+            out[d] = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0.0
+        return out
+
+    def record_battle_result(self, difficulty, seconds):
+        """一局躲颗粒结束时调用一次。秒数先四舍五入到 0.1;超过该难度已存的最高
+        就更新并存盘一次,返回 True(第一次有成绩也算超过 0);否则不存盘,返回 False。
+        不认识的难度、不是正数的秒数一律 False。无敌(测试)模式不该调这个函数。"""
+        if difficulty not in BATTLE_DIFFICULTIES:
+            return False
+        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds != seconds:
+            return False
+        secs = round(float(seconds), 1)
+        if secs <= 0:
+            return False
+        best = self.battle_best()
+        if secs <= best[difficulty]:
+            return False
+        best[difficulty] = secs
+        self.data["battle_best"] = best
+        self.save()
+        return True
 
     def record_flirt(self):
         """One successful "调情" trigger (basic click or the confront-confirm

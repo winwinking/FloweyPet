@@ -28,6 +28,10 @@ def _fmt_rate(rate):
     return f"{rate:.0f}%" if rate is not None else "暂无数据"
 
 
+def _fmt_battle(seconds):
+    return f"{seconds:.1f}秒" if isinstance(seconds, (int, float)) and seconds > 0 else "暂无"
+
+
 def _fmt_egg(seen, total, pct):
     if not total:
         return "暂无数据"
@@ -57,6 +61,14 @@ class StatsPanel(UndertalePopup):
             ("彩蛋收集", _fmt_egg(metrics["egg_seen"], metrics["egg_total"], metrics["egg_pct"])),
             ("最晚活跃", metrics["latest_time"] or "暂无"),
         ]
+        # 战斗(躲颗粒)三档最高纪录。老的/测试用的 metrics 没有这个键(或不是 dict)就全显示"暂无"。
+        battle = metrics.get("battle_best")
+        battle = battle if isinstance(battle, dict) else {}
+        battle_rows = [
+            (f"躲颗粒·{name}", _fmt_battle(battle.get(key)))
+            for key, name in (("gentle", "温柔"), ("normal", "正常"), ("evil", "恶毒"))
+        ]
+        rows += battle_rows
         # Width is derived from the actual rendered font/scale for these
         # exact strings -- never a hardcoded guess -- so a value that grows
         # (e.g. total_clicks crossing 999 -> 10000) or a shrunk ui_scale
@@ -72,6 +84,10 @@ class StatsPanel(UndertalePopup):
         self.add_row(make_separator_row(metrics=m), selectable=False)
 
         for label, value in rows[9:11]:
+            self.add_row(make_info_row(label, value, self.font, metrics=m), selectable=False)
+        self.add_row(make_separator_row(metrics=m), selectable=False)
+
+        for label, value in rows[11:]:
             self.add_row(make_info_row(label, value, self.font, metrics=m), selectable=False)
         self.add_row(make_separator_row(metrics=m), selectable=False)
         self.add_row(self._build_button_row())

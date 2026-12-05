@@ -33,6 +33,7 @@ import flirt as flirt_dialogue
 import api_chat
 from api_chat import DEFAULT_BASE_URL, DEFAULT_MODEL
 from api_settings_panel import ApiSettingsPanel
+import battle_rules
 from battle_lines import BattleLines
 from battle_window import BattleWindow
 from chat_box import ChatBox
@@ -1658,10 +1659,17 @@ class PetWindow(QWidget):
             scale = self.config.get("battle_scale", 2)  # physical-pixel multiple, see battle_window
             if scale not in (1, 2, 3):
                 scale = 2
+            difficulty = self.config.get("battle_difficulty", "normal")  # 记住上次选的难度
+            if not (isinstance(difficulty, str) and difficulty in battle_rules.DIFF):
+                difficulty = "normal"
+            best = self.stats.battle_best()  # 三档历史最高(存在 stats.json 里)
             win = BattleWindow(
+                difficulty=difficulty, best=best if isinstance(best, dict) else {},
                 always_on_top=self._always_on_top, scale=scale, attached=True,
                 sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
             )
+            win.run_finished.connect(self._on_battle_run_finished)
+            win.difficulty_chosen.connect(self._on_battle_difficulty_chosen)
             win.closed.connect(self._on_battle_closed)
             win.said.connect(self._on_battle_say)
             self._battle_win = win
@@ -1726,6 +1734,18 @@ class PetWindow(QWidget):
             pet_rect.x() + pet_rect.width() / 2.0,
             pet_rect.y() + pet_rect.height() * BATTLE_SPEAKER_Y_FRACTION,
         )
+
+    def _on_battle_run_finished(self, difficulty, seconds, is_record):
+        """One battle run ended (never emitted in god mode): store the result
+        once. The window's own is_record only knows the best it was opened
+        with; stats.json is the source of truth."""
+        self.stats.record_battle_result(difficulty, seconds)
+
+    def _on_battle_difficulty_chosen(self, difficulty):
+        """A run was started with this difficulty: remember it for next time."""
+        if isinstance(difficulty, str) and difficulty in battle_rules.DIFF and self.config.get("battle_difficulty") != difficulty:
+            self.config["battle_difficulty"] = difficulty
+            self.save_config(self.config)
 
     def _on_battle_closed(self):
         win = self._battle_win
@@ -1860,6 +1880,7 @@ class PetWindow(QWidget):
             "latest_time": s.get("latest_active_time"),
             "latest_score": s.get("latest_active_score"),
             "flirt_count": s.get("flirt_count", 0),
+            "battle_best": self.stats.battle_best(),
             "flirt_roast_threshold": self.config.get("flirt", {}).get("roast_threshold_count", 20),
         }
 
