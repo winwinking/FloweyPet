@@ -1,9 +1,9 @@
 {
-  "version": "3.4.1",
-  "url": "https://github.com/winwinking/FloweyPet/releases/tag/v3.4.1",
-  "line": "上次我说话太急了。……这次你可以慢慢看。不用谢。",
-  "face": "smirk",
-  "zip_url": "https://github.com/winwinking/FloweyPet/releases/download/v3.4.1/FloweyPet-v3.4.1.zip",
-  "sha256": "dc827dc3b4d5ac07447201874644875feeeef24295e7c4a406a666e3872d6d8f",
-  "size": 40867692
+  "version": "3.5.0",
+  "url": "https://github.com/winwinking/FloweyPet/releases/tag/v3.5.0",
+  "line": "我学会打架了。准确地说，是学会打你了。嘻嘻。",
+  "face": "sneaky_grin",
+  "zip_url": "https://github.com/winwinking/FloweyPet/releases/download/v3.5.0/FloweyPet-v3.5.0.zip",
+  "sha256": "d0d5f8ada485bcb1ea3b3816a6c4026d3927755abbb26521d244e4f3ba77170d",
+  "size": 43158280
 }
