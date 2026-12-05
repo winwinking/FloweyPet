@@ -45,6 +45,8 @@ SOUNDS_DIR = ASSETS_DIR / "sounds"
 SFX_DIR = ASSETS_DIR / "sfx"  # Undertale-menu move/select blips (see undertale_ui.py)
 FONTS_DIR = ASSETS_DIR / "fonts"
 FONT_DIR = ASSETS_DIR / "font"  # DSEG7 digit font lives here (singular, per spec)
+BATTLE_ASSETS_DIR = ASSETS_DIR / "battle"  # 战斗(躲颗粒/回合制)的图片素材
+BATTLE_SOUNDS_DIR = SOUNDS_DIR / "battle"  # 战斗音效 wav
 # Optional dedicated exit animation; if empty/missing, PetWindow falls back
 # to playing APPEAR_DIR's frames in reverse (the "burrow back into the
 # ground" effect), which is the actual "spawn" animation already in use.
