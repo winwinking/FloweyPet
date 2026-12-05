@@ -12,7 +12,8 @@ StrongFocus,不带 WindowDoesNotAcceptFocus / WA_ShowWithoutActivating
 情况窗口尺寸会四舍五入,最多错半个物理像素。)文字在 resetTransform 之后按
 物理字号用 pixel_font 画。
 
-本模块不知道 PetWindow、音效、台词 JSON、stats、config。两种用法:
+本模块不知道 PetWindow、AudioManager、台词 JSON、stats、config(声音只是 PetWindow 传进来的
+两个回调:sfx_play(名字) / sfx_stop())。两种用法:
 - 单独预览(tools/battle_preview.py):画虚线"小花"占位框和窗口内的占位气泡;
 - 附着在小花上(attached=True,由 PetWindow 打开):不画占位框和窗口内气泡,
   say 事件只通过 said 信号交给小花本人用对话框说;发射点(speakers[0].origin)
@@ -75,13 +76,15 @@ class BattleWindow(QWidget):
     said = pyqtSignal(str)  # 规则层的 say 事件(台词池名,如 "hit"),附着在小花上时由小花来说
 
     def __init__(self, difficulty="normal", practice="auto", god=False, scale=2, seed=None,
-                 always_on_top=True, assets=None, parent=None, attached=False):
+                 always_on_top=True, assets=None, parent=None, attached=False, sfx_play=None, sfx_stop=None):
         if difficulty not in rules.DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         if int(scale) < 1:
             raise ValueError("scale must be a positive integer")
         self._pin = always_on_top
         self._attached = bool(attached)
+        self._sfx_play = sfx_play  # callable(name) 或 None(预览没有声音)
+        self._sfx_stop = sfx_stop  # callable() 立刻停掉 game over 音乐,或 None
         self._speaker_origin = (160.0, 96.0)  # 逻辑坐标;默认是网页版小花占位框的位置
         super().__init__(parent, self._window_flags())
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -183,6 +186,14 @@ class BattleWindow(QWidget):
         screen = QGuiApplication.primaryScreen()
         return screen.devicePixelRatio() if screen is not None else 1.0
 
+    def _sfx(self, name):
+        if self._sfx_play is not None and not self._closing:  # 窗口一关就不会再有声音
+            self._sfx_play(name)
+
+    def _stop_music(self):
+        if self._sfx_stop is not None:
+            self._sfx_stop()
+
     def _apply_size(self, dpr):
         dpr = dpr if dpr and dpr > 0 else 1.0
         self.setFixedSize(int(round(W * self.scale_px / dpr)), int(round(H * self.scale_px / dpr)))
@@ -217,6 +228,7 @@ class BattleWindow(QWidget):
     def closeEvent(self, event):
         self._closing = True
         self._timer.stop()
+        self._stop_music()
         self._keys.clear()
         self._battle.inp.clear()
         super().closeEvent(event)
@@ -270,6 +282,7 @@ class BattleWindow(QWidget):
         self._paused = False
         self._paused_by_focus = False
         self._state = STATE_PLAYING
+        self._stop_music()  # 结束画面点"再来一局"时 game over 音乐立刻停
         events = self._battle.start()
         if point is not None:
             self._battle.point_to(point[0], point[1])
@@ -310,6 +323,7 @@ class BattleWindow(QWidget):
             self.unsetCursor()
 
     def _enter_over(self):
+        self._sfx("gameover")
         self._state = STATE_OVER
         self._menu_index = 0
         self._apply_cursor()
@@ -339,6 +353,12 @@ class BattleWindow(QWidget):
                 if not self._attached:
                     self._bubble = [SAY_PLACEHOLDER % e.data["line"], BUBBLE_SECONDS]
                 self.said.emit(e.data["line"])
+            elif e.kind == rules.EV_HIT:
+                self._sfx("heart_crack" if e.data["fatal"] else "hurt")
+            elif e.kind == rules.EV_HEAL:
+                self._sfx("heal")
+            elif e.kind == rules.EV_SOUL_BLUE:
+                self._sfx("soul_blue_fall")
             elif e.kind == rules.EV_DEATH:
                 self._on_death(e.data)
 
@@ -359,6 +379,7 @@ class BattleWindow(QWidget):
         before = self._death_t
         self._death_t += dt
         if before < DEATH_HOLD_S <= self._death_t:
+            self._sfx("heart_shatter")  # 和碎片出现在画面上同一帧
             x, y = self._death_pos
             for i in range(len(self._assets.shards)):
                 self._shards.append({

@@ -1662,7 +1662,10 @@ class PetWindow(QWidget):
             scale = self.config.get("battle_scale", 2)  # physical-pixel multiple, see battle_window
             if scale not in (1, 2, 3):
                 scale = 2
-            win = BattleWindow(always_on_top=self._always_on_top, scale=scale, attached=True)
+            win = BattleWindow(
+                always_on_top=self._always_on_top, scale=scale, attached=True,
+                sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
+            )
             win.closed.connect(self._on_battle_closed)
             win.said.connect(self._on_battle_say)
             self._battle_win = win
@@ -1733,6 +1736,7 @@ class PetWindow(QWidget):
         self._battle_win = None
         if win is not None:
             QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
+        self.audio.release_battle_sounds()  # the window's closeEvent already cut any music off
         self._reschedule_afk_timers()
         self.stats.record_activity()
 

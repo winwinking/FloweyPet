@@ -58,11 +58,20 @@ import wave
 
 import audio_log
 from error_log import log_exception, log_message
-from paths import SFX_DIR, SOUNDS_DIR
+from paths import BATTLE_SOUNDS_DIR, SFX_DIR, SOUNDS_DIR
 
 _SKIP_BLIP_CHARS = set(
     "。，、；：！？…—·,.;:!?~ \n\t\"'“”‘’()（）*"
 )
+
+# Battle sound effects (assets/sounds/battle/*.wav). Unlike the clips above
+# they are loaded LAZILY: nothing is read from disk and no waveOut handle is
+# opened for a battle clip until play_battle_sfx() first asks for it, so a
+# pet that never fights pays nothing at startup. They go through the same
+# waveOut engine and the same volume re-rendering as every other clip.
+BATTLE_SFX_NAMES = ("hurt", "heal", "soul_blue_fall", "heart_crack", "heart_shatter", "gameover", "damage", "slash")
+BATTLE_MUSIC_NAME = "gameover"  # the one long clip stop_battle_music() cuts
+_BATTLE_PREFIX = "battle:"
 
 # Menu blips have their own debounce so rapid-fire hover/scroll events don't
 # stack sound on top of sound.
@@ -169,6 +178,12 @@ class _WaveOutVoice:
         if rc != 0:
             raise RuntimeError(f"waveOutWrite failed, MMRESULT={rc}")
 
+    def stop(self):
+        """Cuts off whatever is playing right now (the clip can be played again)."""
+        rc = _winmm.waveOutReset(self._h)
+        if rc != 0:
+            raise RuntimeError(f"waveOutReset failed, MMRESULT={rc}")
+
     def close(self):
         try:
             _winmm.waveOutReset(self._h)
@@ -267,9 +282,72 @@ class AudioManager:
 
     def set_muted(self, muted: bool):
         self.muted = muted
+        if muted:
+            self.stop_battle_sounds()  # the game-over music must not keep playing under 静音
 
     def set_menu_sfx_enabled(self, enabled: bool):
         self.menu_sfx_enabled = enabled
+
+    # ------------------------------------------------------------ battle sfx
+    def _battle_key(self, name):
+        return _BATTLE_PREFIX + name
+
+    def _ensure_battle_voice(self, name):
+        """Loads the clip and opens its waveOut handle the first time it is
+        needed. Returns the voice, or None if it is missing/broken (that is
+        logged once; the clip then stays silent instead of raising)."""
+        key = self._battle_key(name)
+        if key in self._voices:
+            return self._voices[key]
+        if name not in BATTLE_SFX_NAMES:
+            audio_log.log_event(f"battle sfx: unknown clip {name!r}")
+            return None
+        self._specs[key] = {"path": BATTLE_SOUNDS_DIR / (name + ".wav"), "optional": True, "channel": "battle"}
+        self._loaded[key] = self._load_wav(self._specs[key]["path"], key, True)
+        self._voices[key] = self._build_voice(key)
+        return self._voices[key]
+
+    def play_battle_sfx(self, name):
+        """One battle clip by name (BATTLE_SFX_NAMES). Governed by 静音 and the
+        volume like every other clip; NOT governed by the 界面音效 switch (that
+        one is only for the menu blips)."""
+        if self.muted:
+            return
+        if self._ensure_battle_voice(name) is None:
+            return
+        self._play(self._battle_key(name))
+
+    def stop_battle_music(self):
+        """Cuts the game-over music off right now (no-op if it was never
+        played)."""
+        self._stop_voice(self._battle_key(BATTLE_MUSIC_NAME))
+
+    def stop_battle_sounds(self):
+        """Cuts every battle clip off right now."""
+        for key in list(self._voices):
+            if key.startswith(_BATTLE_PREFIX):
+                self._stop_voice(key)
+
+    def release_battle_sounds(self):
+        """Closes every battle clip's handle and forgets its samples (the
+        battle window closed). The next play_battle_sfx() reloads lazily."""
+        for key in [k for k in self._voices if k.startswith(_BATTLE_PREFIX)]:
+            voice = self._voices.pop(key)
+            if voice is not None:
+                voice.close()
+            self._loaded.pop(key, None)
+            self._specs.pop(key, None)
+
+    def _stop_voice(self, key):
+        voice = self._voices.get(key)
+        if voice is None:
+            return
+        try:
+            voice.stop()
+        except Exception:
+            log_exception(f"audio: stop failed for '{key}', rebuilding voice")
+            voice.close()
+            self._voices[key] = self._build_voice(key)
 
     def play_blip_for_char(self, ch: str):
         if self.muted or ch in _SKIP_BLIP_CHARS:

@@ -28,19 +28,33 @@ def parse_args(argv=None):
     ap.add_argument("--scale", type=int, choices=[2, 3], default=2, help="物理像素放大倍数")
     ap.add_argument("--seed", type=int, default=None, help="随机种子(同 seed 同花样序列)")
     ap.add_argument("--no-topmost", action="store_true", help="不置顶")
+    ap.add_argument("--sound", action="store_true", help="带音效(走和小花一样的 AudioManager;日志写到临时目录,不碰真的用户数据)")
     return ap.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.sound and not os.environ.get("FLOWEYPET_DATA_DIR"):
+        import tempfile
+
+        os.environ["FLOWEYPET_DATA_DIR"] = tempfile.mkdtemp(prefix="floweypet_preview_")  # before anything imports paths
     from PyQt6.QtWidgets import QApplication
 
     app = QApplication(sys.argv[:1])
     from battle_window import BattleWindow
 
+    audio = None
+    sfx = {}
+    if args.sound:
+        from audio import AudioManager
+
+        audio = AudioManager()
+        sfx = {"sfx_play": audio.play_battle_sfx, "sfx_stop": audio.stop_battle_music}
     win = BattleWindow(difficulty=args.difficulty, practice=args.practice, god=args.god,
-                       scale=args.scale, seed=args.seed, always_on_top=not args.no_topmost)
+                       scale=args.scale, seed=args.seed, always_on_top=not args.no_topmost, **sfx)
     win.closed.connect(app.quit)
+    if audio is not None:
+        win.closed.connect(audio.release_battle_sounds)
     win.center_on_screen()
     win.open_and_focus()
     return app.exec()

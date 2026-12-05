@@ -462,6 +462,36 @@ pv.start_game()
 check("预览模式(未附着): 仍用窗口内的占位气泡", pv._bubble is not None and pv._bubble[0] == "【占位】start" and pv.attached is False)
 pv.close()
 
+# ===================================================================== 8
+# 声音:PetWindow 把 AudioManager 的播放/停止回调传进窗口;窗口关了就释放战斗音效
+pet = make_pet()
+win = open_battle(pet)
+check("PetWindow 把 play_battle_sfx / stop_battle_music 传给战斗窗口",
+      win._sfx_play == pet.audio.play_battle_sfx and win._sfx_stop == pet.audio.stop_battle_music)
+win.start_game()
+win.battle.hp = 1
+win.battle.director = battle_rules.Director()
+win.battle.add(win.battle.soul.x, win.battle.soul.y, 0, 0)
+win.advance(1 / 60.0)
+check("战斗里的声音走 AudioManager(hp 归零 -> play_battle_sfx('heart_crack'))", pet.audio.play_battle_sfx.call_args_list[-1].args == ("heart_crack",))
+pet.audio.stop_battle_music.reset_mock()
+pet.audio.release_battle_sounds.reset_mock()
+pet._apply_click_through(True)
+pump()
+check("锁定关窗口: 立刻停音乐、释放战斗音效", pet.audio.stop_battle_music.called and pet.audio.release_battle_sounds.called)
+for label, act_fn in (("隐身", lambda p: p._toggle_visible()), ("退出", lambda p: p._begin_quit(lambda: []))):
+    p3 = make_pet()
+    w3 = open_battle(p3)
+    p3.audio.stop_battle_music.reset_mock()
+    act_fn(p3)
+    pump()
+    check(f"{label}关窗口: 立刻停音乐", p3.audio.stop_battle_music.called and w3._closing is True)
+p5 = make_pet()
+open_battle(p5)
+p5.audio.play_battle_sfx.reset_mock()
+check("还没起局时窗口不会自己放声音", not p5.audio.play_battle_sfx.called)
+close_battle(p5)
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")
