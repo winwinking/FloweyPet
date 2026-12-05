@@ -224,6 +224,85 @@ seen = set()
 run(b, 3.0, on_step=lambda bb: seen.update(p.color for p in bb.pellets))
 check("回血: 血满时不放绿颗粒", "green" not in seen)
 
+# ===================================================================== 5b
+# 两种回血:heal(横飘 + 三颗白护卫,回 3)和 healDrop(框顶垂直落下,没有护卫,回 2)
+check("PRACTICE_KEYS 含 healDrop", "healDrop" in br.PRACTICE_KEYS and "heal" in br.PRACTICE_KEYS)
+check("默认回血量 2、heal 花样里的绿颗粒回 3", br.DEFAULT_HEAL == 2 and br.HEAL_WITH_GUARDS == 3)
+check("Pellet 默认 heal=2", br.Pellet(0, 0, 0, 0).heal == 2)
+
+b = br.Battle("normal", seed=5, god=True, practice="healDrop")
+b.start()
+first = []
+run(b, 1.2, on_step=lambda bb: first.extend(p for p in bb.pellets if p not in first))
+check("healDrop 能单练(1 秒后出现 new_pattern)", b.spawn_count >= 1)
+check("healDrop: 只有一颗颗粒、是绿色、没有白色护卫", len(first) == 1 and first[0].color == "green", str([(p.color) for p in first]))
+pl = first[0]
+check("healDrop: 从框顶之上出生(y < 框顶),x 在框宽范围内", pl.y < 108 + 20 and 62 + 6 <= pl.x <= 62 + 196 - 6, f"{pl.x},{pl.y}")
+check("healDrop: 垂直落下(vx=0,vy>0)", pl.vx == 0 and pl.vy > 0)
+check("healDrop: 速度 = v()*0.45(出生时 el≈1 秒,v 比现在略小)", abs(pl.vy - 80 * (1 + 1.0167 / 180) * 0.45) < 0.01, f"{pl.vy}")
+check("healDrop: 回 2 血(没写 heal 属性就是默认值)", pl.heal == 2)
+y1 = pl.y
+run(b, 1.0)
+check("healDrop: 一秒后落了约 36 逻辑像素", abs((pl.y - y1) - 36.0) < 1.0 or pl.dead, str(pl.y - y1))
+b = br.Battle("normal", seed=5, god=True, practice="healDrop")
+b.start()
+seen = set()
+run(b, 12.0, on_step=lambda bb: seen.update(p.color for p in bb.pellets))
+check("healDrop 反复练 12 秒:只出现过绿色颗粒", seen == {"green"}, str(seen))
+
+b = quiet()
+b.start_pattern("heal")
+cols = sorted(p.color for p in b.pellets)
+check("heal 花样: 一颗绿 + 三颗白护卫", cols == ["green", "white", "white", "white"], str(cols))
+check("heal 花样: 绿颗粒回 3", [p.heal for p in b.pellets if p.color == "green"] == [3])
+b.pellets = [p for p in b.pellets if p.color == "green"]
+b.hp = 10
+g = b.pellets[0]
+g.x, g.y, g.vx, g.vy = b.soul.x, b.soul.y, 0.0, 0.0
+evs = b.step(DT)
+check("heal 花样: 吃到绿颗粒 +3,事件里带回了多少", b.hp == 13 and kinds(evs, "heal")[0].data["amount"] == 3 and kinds(evs, "heal")[0].data["gained"] == 3
+      and kinds(evs, "heal")[0].data["hp"] == 13, str(evs))
+b = quiet()
+b.start_pattern("healDrop")
+b.hp = 10
+g = b.pellets[0]
+g.x, g.y, g.vx, g.vy = b.soul.x, b.soul.y, 0.0, 0.0
+evs = b.step(DT)
+check("healDrop: 吃到绿颗粒 +2,事件里 amount=2", b.hp == 12 and kinds(evs, "heal")[0].data["amount"] == 2 and kinds(evs, "heal")[0].data["gained"] == 2)
+for key, amount in (("heal", 3), ("healDrop", 2)):
+    b = quiet()
+    b.start_pattern(key)
+    b.pellets = [p for p in b.pellets if p.color == "green"]
+    b.hp = 19
+    g = b.pellets[0]
+    g.x, g.y, g.vx, g.vy = b.soul.x, b.soul.y, 0.0, 0.0
+    evs = b.step(DT)
+    ev = kinds(evs, "heal")[0].data
+    check(f"{key}: 不超过 20 血(19 -> 20,gained=1,amount={amount})", b.hp == 20 and ev["gained"] == 1 and ev["amount"] == amount, str(ev))
+b = quiet()
+b.hp = 10
+b.add(b.soul.x, b.soul.y, 0, 0, color="green", heal=5)
+b.step(DT)
+check("颗粒自己带的 heal 属性生效(heal=5 -> +5)", b.hp == 15)
+
+# 自动模式里两种轮流:先 healDrop,再 heal,再 healDrop ……
+b = br.Battle("normal", seed=8, god=True)
+b.start()
+log = []
+orig = b.start_pattern
+b.start_pattern = lambda k: (log.append(k), orig(k))[1]
+
+
+def keep_hurt(bb):
+    bb.hp = 10  # 一直血不满,导演才会放回血
+
+
+run(b, 400, on_step=keep_hurt)
+heals = [k for k in log if k in ("heal", "healDrop")]
+check("自动模式: 400 秒里放了至少 6 次回血", len(heals) >= 6, str(heals))
+check("自动模式: 第一次是 healDrop", heals[:1] == ["healDrop"], str(heals[:3]))
+check("自动模式: 两种严格轮流", all(heals[i] != heals[i + 1] for i in range(len(heals) - 1)) and heals[:4] == ["healDrop", "heal", "healDrop", "heal"], str(heals[:6]))
+
 # ===================================================================== 6
 # 碰撞规则
 

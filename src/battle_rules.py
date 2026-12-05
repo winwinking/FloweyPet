@@ -33,6 +33,8 @@ H = 300
 BASE_BOX = (62, 108, 196, 172)  # x, y, w, h
 
 MAX_HP = 20
+DEFAULT_HEAL = 2  # 绿颗粒没写 heal 属性时回的血
+HEAL_WITH_GUARDS = 3  # heal 花样(带护卫的那种)里绿颗粒回的血
 BASE_V = 80
 HEART_SPEED = 210  # 红心追鼠标目标的限速(逻辑像素/秒)
 KEY_SPEED = 140
@@ -86,8 +88,11 @@ PAT = [
 ]
 BY = dict((p.key, p) for p in PAT)
 # 回血颗粒不在 PAT 里(自动模式由导演单独放,练习模式用它)
-HEAL_PATTERN = Pattern("heal", "回血颗粒", 0, 0, 3.0)
-PRACTICE_KEYS = tuple(p.key for p in PAT) + ("heal",)
+HEAL_PATTERN = Pattern("heal", "回血颗粒", 0, 0, 3.0)  # 一颗绿颗粒从侧面横着飘,带三颗白护卫,回 3
+HEAL_DROP_PATTERN = Pattern("healDrop", "回血颗粒（落下）", 0, 0, 3.0)  # 一颗绿颗粒从框顶垂直落下,没有护卫,回 2
+HEAL_PATTERNS = {"heal": HEAL_PATTERN, "healDrop": HEAL_DROP_PATTERN}
+HEAL_ORDER = ("healDrop", "heal")  # 自动模式里两种轮流放,先 healDrop
+PRACTICE_KEYS = tuple(p.key for p in PAT) + ("heal", "healDrop")
 
 # 事件名
 EV_START = "start"
@@ -125,7 +130,7 @@ class Speaker(object):
 class Pellet(object):
     __slots__ = (
         "x", "y", "vx", "vy", "ax", "ay", "age", "ang", "color", "size", "owner",
-        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead",
+        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal",
     )
 
     def __init__(self, x, y, vx, vy, **extra):
@@ -143,6 +148,7 @@ class Pellet(object):
         self.wait = None  # 不为 None = 停顿突袭里还没动、也不碰撞的颗粒
         self.orbit = None
         self.home = 0.0
+        self.heal = DEFAULT_HEAL  # 只有绿颗粒用:吃到回多少血
         self.drag = 0.0
         self.bounces = 0
         self.entered = False
@@ -313,6 +319,7 @@ class EndlessDirector(Director):
         self.breather_at = 50.0
         self.breather_t = 0.0
         self.heal_at = 60.0
+        self.heal_turn = 0  # 下一次放 HEAL_ORDER 里的哪一种
         self.last = ""
 
     def active_keys(self):
@@ -347,14 +354,15 @@ class EndlessDirector(Director):
         if self.practice != "auto":
             self.gap_t -= dt
             if not self.active and self.gap_t <= 0:
-                p = HEAL_PATTERN if self.practice == "heal" else BY[self.practice]
+                p = HEAL_PATTERNS.get(self.practice) or BY[self.practice]
                 self._begin(battle, p)
                 self.gap_t = 1.0
             return
 
         if battle.el >= self.heal_at:
             if battle.hp < MAX_HP and battle.soul.blue_t <= 0:
-                battle.start_pattern("heal")
+                battle.start_pattern(HEAL_ORDER[self.heal_turn % len(HEAL_ORDER)])
+                self.heal_turn += 1
             self.heal_at = battle.el + battle.rnd(35, 50)
         if battle.el >= self.breather_at:
             self.breather_t = 3.0
@@ -624,13 +632,20 @@ def _task_shrink_drop(bt, p):
     bt.add(bt.rnd(b.x + 6, b.x + b.w - 6), b.y - 8, 0, bt.v() * 0.9)
 
 
+def _start_heal_drop(bt):
+    """一颗绿颗粒从框顶随机位置垂直慢慢落下(速度和 heal 横飘的一样),没有护卫,回 2。"""
+    b = bt.arena
+    x = bt.rnd(b.x + 6, b.x + b.w - 6)
+    bt.add(x, b.y - 8, 0, bt.v() * 0.45, color="green")
+
+
 def _start_heal(bt):
     b = bt.arena
     y = bt.rnd(b.y + 30, b.y + b.h - 30)
     from_left = bt.rng.random() < 0.5
     x = b.x - 10 if from_left else b.x + b.w + 10
     sp = bt.v() * 0.45 * (1 if from_left else -1)
-    bt.add(x, y, sp, 0, color="green")
+    bt.add(x, y, sp, 0, color="green", heal=HEAL_WITH_GUARDS)
     for ox, oy in ((0, -13), (0, 13), (13 if from_left else -13, 0)):
         bt.add(x + ox, y + oy, sp, 0)
 
@@ -654,6 +669,7 @@ PATTERN_STARTERS = {
     "boomerang": _start_boomerang,
     "shrink": _start_shrink,
     "heal": _start_heal,
+    "healDrop": _start_heal_drop,
 }
 TASK_HANDLERS = {
     "rain": _task_rain,
@@ -926,9 +942,10 @@ class Battle(object):
             if (not p.dead and p.wait is None and inside
                     and math.hypot(p.x - sx, p.y - sy) < HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size):
                 if p.color == "green":
-                    self.hp = min(MAX_HP, self.hp + 2)
+                    before = self.hp
+                    self.hp = min(MAX_HP, self.hp + p.heal)
                     p.dead = True
-                    self.emit(EV_HEAL, hp=self.hp)
+                    self.emit(EV_HEAL, hp=self.hp, amount=p.heal, gained=self.hp - before)
                 elif p.color == "blue":
                     if self.soul.moving and self._hurt():
                         return
@@ -949,7 +966,7 @@ class Battle(object):
     def snapshot(self):
         names = []
         for k in self.director.active_keys():
-            names.append(BY[k].name if k in BY else HEAL_PATTERN.name)
+            names.append(BY[k].name if k in BY else HEAL_PATTERNS[k].name)
         return Snapshot(
             running=self.running, over=self.over, el=self.el, hp=self.hp, max_hp=self.max_hp,
             iframe=self.iframe, best=self.best, god=self.god, difficulty=self.difficulty,

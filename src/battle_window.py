@@ -88,7 +88,6 @@ class BattleWindow(QWidget):
         self._difficulty = difficulty
         self._best = {}  # 难度 -> 本次窗口存活期间的最高秒数(不落盘)
         self._games = 0
-        self.rotate_pellets = True  # R 键切换
 
         self._state = STATE_READY
         self._paused = False
@@ -385,11 +384,6 @@ class BattleWindow(QWidget):
             event.accept()
             return
         key = event.key()
-        if key == Qt.Key.Key_R:
-            self.rotate_pellets = not self.rotate_pellets
-            self.update()
-            event.accept()
-            return
         playing = self._state == STATE_PLAYING and not self._paused
         if playing:
             if key in KEY_PAUSE:
@@ -622,8 +616,7 @@ class BattleWindow(QWidget):
             half = 6.0 * pv.size
             p.save()
             p.translate(pv.x, pv.y)
-            if self.rotate_pellets:
-                p.rotate(math.degrees(pv.ang) + 90.0)
+            p.rotate(math.degrees(pv.ang) + 90.0)  # 颗粒固定跟着运动方向转
             p.drawImage(QRectF(-half, -half, half * 2, half * 2), img)
             p.restore()
 
@@ -690,7 +683,7 @@ class BattleWindow(QWidget):
             else:
                 msg = "躲开颗粒"
         elif self._state == STATE_READY:
-            msg = "↑↓选择 空格开始 Esc退出 R旋转:" + ("开" if self.rotate_pellets else "关")
+            msg = "↑↓选择 空格开始 Esc退出"
         else:
-            msg = "R旋转:" + ("开" if self.rotate_pellets else "关")
+            msg = ""
         self._text(p, msg, 160, 297, FS, MUTED, "center")

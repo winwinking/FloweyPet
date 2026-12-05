@@ -422,11 +422,10 @@ win.battle.pellets = []
 win.battle.add(100, 140, 0, 0, ang=0.6)
 img_rot = win.render_frame().copy()
 QTest.keyClick(win, Qt.Key.Key_R)
-check("R 键切换颗粒旋转", win.rotate_pellets is False)
-img_norot = win.render_frame().copy()
-check("旋转/不旋转两种画法画面不同", img_rot != img_norot)
-QTest.keyClick(win, Qt.Key.Key_R)
-check("再按一次 R 切回旋转", win.rotate_pellets is True)
+check("按 R 不改变旋转设置(画面不变,也没有旋转开关了)", win.render_frame() == img_rot and not hasattr(win, "rotate_pellets"))
+win.battle.pellets = []
+win.battle.add(100, 140, 0, 0, ang=0.0)
+check("颗粒默认跟着运动方向转(ang=0.6 和 ang=0 画出来不同)", win.render_frame() != img_rot)
 win.close()
 
 # 框外的颗粒不画(被框裁掉)
