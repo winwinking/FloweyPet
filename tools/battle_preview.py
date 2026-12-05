@@ -50,7 +50,8 @@ def main(argv=None):
         from audio import AudioManager
 
         audio = AudioManager()
-        sfx = {"sfx_play": audio.play_battle_sfx, "sfx_stop": audio.stop_battle_music}
+        sfx = {"sfx_play": audio.play_battle_sfx, "sfx_stop": audio.stop_battle_music,
+               "ui_move": audio.play_menu_move, "ui_select": audio.play_menu_select}
     win = BattleWindow(difficulty=args.difficulty, practice=args.practice, god=args.god,
                        scale=args.scale, seed=args.seed, always_on_top=not args.no_topmost, lines=BattleLines(), **sfx)
     win.closed.connect(app.quit)

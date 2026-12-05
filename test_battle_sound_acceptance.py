@@ -337,6 +337,192 @@ run(pv, DEATH_HOLD_S + DEATH_SHARD_S + 0.2)
 check("没有声音回调(预览): 整个死亡流程照常、不报错", pv.state == STATE_OVER)
 pv.close()
 
+# ===================================================================== 6
+# 菜单画面的界面音效:移动 -> menu_move,确认/点 × -> menu_select;局中不放
+ui = []
+
+
+def make_ui(**kw):
+    kw.setdefault("god", True)
+    kw.setdefault("seed", 1)
+    kw.setdefault("assets", ASSETS)
+    w = BattleWindow(ui_move=lambda: ui.append("move"), ui_select=lambda: ui.append("select"), **kw)
+    w._click_grace_s = 0.0
+    return w
+
+
+def mouse_at(w, kind, lx, ly):
+    from PyQt6.QtCore import QEvent, QPointF
+    from PyQt6.QtGui import QMouseEvent
+
+    pos = QPointF(lx * w.width() / 320.0, ly * w.height() / 300.0)
+    if kind == "move":
+        w.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, pos, Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    else:
+        w.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+
+def row_xy(w, label):
+    for lab, r in w._rows():
+        if lab == label:
+            return r.center().x(), r.center().y()
+
+
+w = make_ui()
+check("没操作时没有界面音效", ui == [])
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("READY: 下键移动选中项 -> menu_move", ui == ["move"], str(ui))
+QTest.keyClick(w, Qt.Key.Key_W)
+QTest.keyClick(w, Qt.Key.Key_S)
+check("READY: W/S 也是 menu_move", ui == ["move"] * 3, str(ui))
+ui.clear()
+x, y = row_xy(w, "温柔")
+mouse_at(w, "move", x, y)
+check("READY: 鼠标移到另一行上 -> menu_move", ui == ["move"], str(ui))
+mouse_at(w, "move", x + 1, y)
+check("READY: 鼠标在同一行里移动不重复响", ui == ["move"], str(ui))
+mouse_at(w, "move", 10, 150)
+check("READY: 鼠标移到空白处不响", ui == ["move"])
+ui.clear()
+QTest.keyClick(w, Qt.Key.Key_Space)
+check("READY: 空格确认 -> menu_select(并开局)", ui == ["select"] and w.state == "playing", str(ui))
+w.close()
+
+for key, name in ((Qt.Key.Key_Return, "回车"), (Qt.Key.Key_Z, "Z")):
+    ui.clear()
+    w = make_ui()
+    QTest.keyClick(w, key)
+    check(f"READY: {name}确认 -> menu_select", ui == ["select"], str(ui))
+    w.close()
+ui.clear()
+w = make_ui()
+x, y = row_xy(w, "恶毒")
+mouse_at(w, "press", x, y)
+check("READY: 点击某一行 -> menu_select(并开局)", ui == ["select"] and w.state == "playing", str(ui))
+w.close()
+ui.clear()
+w = make_ui()
+mouse_at(w, "press", 10, 150)
+check("READY: 点空白处不响(也不开局)", ui == [] and w.state != "playing")
+r = w._close_rect()
+mouse_at(w, "press", r.center().x(), r.center().y())
+check("点右上角 × -> menu_select(并关窗口)", ui == ["select"] and w._closing is True, str(ui))
+ui.clear()
+w = make_ui()
+QTest.keyClick(w, Qt.Key.Key_Escape)
+check("Esc 退出不响(只有确认/移动/× 才响)", ui == [])
+
+# 局中不放
+ui.clear()
+w = make_ui()
+QTest.keyClick(w, Qt.Key.Key_Space)
+ui.clear()
+for k in (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_W, Qt.Key.Key_A, Qt.Key.Key_S, Qt.Key.Key_D, Qt.Key.Key_Space):
+    QTest.keyPress(w, k)
+    w.advance(DT)
+    QTest.keyRelease(w, k)
+mouse_at(w, "move", 120, 150)
+mouse_at(w, "press", 120, 150)
+w.advance(DT)
+mouse_at(w, "move", 200, 220)
+r = w._close_rect()
+mouse_at(w, "press", r.center().x(), r.center().y())  # 局中 × 是隐藏的,点那个位置只是当作点击
+check("局中(方向键/WASD/空格/鼠标移动/点击)不放任何界面音效", ui == [], str(ui))
+check("局中点右上角不会关窗口", w._closing is False)
+
+# 暂停画面
+w.pause()
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("暂停: 下键 -> menu_move", ui == ["move"], str(ui))
+ui.clear()
+QTest.keyClick(w, Qt.Key.Key_Up)
+QTest.keyClick(w, Qt.Key.Key_Return)
+check("暂停: 选'继续'回车 -> menu_move + menu_select", ui == ["move", "select"] and w.paused is False, str(ui))
+w.pause()
+ui.clear()
+x, y = row_xy(w, "退出")
+mouse_at(w, "move", x, y)
+mouse_at(w, "press", x, y)
+check("暂停: 鼠标移到'退出' -> move,点击 -> select(并关窗口)", ui == ["move", "select"] and w._closing is True, str(ui))
+w = make_ui()
+QTest.keyClick(w, Qt.Key.Key_Space)
+w.pause()
+ui.clear()
+QTest.keyClick(w, Qt.Key.Key_P)
+check("暂停中按 P 继续不响(不是在菜单里确认)", ui == [] and w.paused is False)
+w.close()
+
+# 结束画面
+w = make_ui(god=False)
+QTest.keyClick(w, Qt.Key.Key_Space)
+w.battle.director = rules.Director()
+w.battle.hp = 1
+put(w)
+w.advance(DT)
+run(w, DEATH_HOLD_S + DEATH_SHARD_S + 0.1)
+check("(前提)进入结束画面", w.state == STATE_OVER)
+ui.clear()
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("结束画面: 下键 -> menu_move", ui == ["move"], str(ui))
+QTest.keyClick(w, Qt.Key.Key_Up)
+ui.clear()
+QTest.keyClick(w, Qt.Key.Key_Space)
+check("结束画面: 选'再来一局'空格 -> menu_select(并开新一局)", ui == ["select"] and w.state == STATE_PLAYING, str(ui))
+w.close()
+ui.clear()
+w.close()
+w._ui("move")
+w._ui("select")
+check("窗口关了之后不会再有界面音效", ui == [])
+
+# 死亡动画期间不响
+w = make_ui(god=False)
+QTest.keyClick(w, Qt.Key.Key_Space)
+w.battle.director = rules.Director()
+w.battle.hp = 1
+put(w)
+w.advance(DT)
+ui.clear()
+for k in (Qt.Key.Key_Down, Qt.Key.Key_Space, Qt.Key.Key_Return):
+    QTest.keyClick(w, k)
+check("死亡动画期间按键不响", ui == [])
+w.close()
+
+# 没传回调(预览不带声音):各画面都不报错
+w = BattleWindow(assets=ASSETS, god=True, seed=1)
+QTest.keyClick(w, Qt.Key.Key_Down)
+QTest.keyClick(w, Qt.Key.Key_Space)
+w.pause()
+QTest.keyClick(w, Qt.Key.Key_Down)
+QTest.keyClick(w, Qt.Key.Key_Return)
+w.close()
+check("没传 ui 回调: 移动/确认/关闭都不报错", True)
+
+# 接 AudioManager:受"界面音效"开关管、有去抖
+mgr2 = audio.AudioManager(volume=1.0, muted=False, menu_sfx_enabled=True)
+mm, ms = mgr2._voices["menu_move"], mgr2._voices["menu_select"]
+w = BattleWindow(assets=ASSETS, god=True, seed=1, ui_move=mgr2.play_menu_move, ui_select=mgr2.play_menu_select)
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("接 AudioManager: 移动 -> menu_move 声音", mm.plays == 1 and ms.plays == 0)
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("AudioManager 的去抖(0.05 秒内连按只响一次)照常有效", mm.plays == 1, str(mm.plays))
+mgr2.set_menu_sfx_enabled(False)
+import time as _time  # noqa: E402
+
+_time.sleep(0.06)
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("'界面音效'关着: 战斗菜单画面也不响", mm.plays == 1)
+mgr2.set_menu_sfx_enabled(True)
+_time.sleep(0.06)
+QTest.keyClick(w, Qt.Key.Key_Return)
+check("'界面音效'打开后确认 -> menu_select 声音", ms.plays == 1, str(ms.plays))
+w.close()
+mgr3 = audio.AudioManager(volume=1.0, muted=True, menu_sfx_enabled=True)
+w = BattleWindow(assets=ASSETS, god=True, seed=1, ui_move=mgr3.play_menu_move, ui_select=mgr3.play_menu_select)
+QTest.keyClick(w, Qt.Key.Key_Down)
+check("(照现有设计)静音时界面音效照响——它只受'界面音效'开关管", mgr3._voices["menu_move"].plays == 1)
+w.close()
+
 # 预览脚本的 --sound
 check("预览脚本: --sound 默认关", battle_preview.parse_args([]).sound is False)
 check("预览脚本: --sound 打开", battle_preview.parse_args(["--sound"]).sound is True)

@@ -488,6 +488,8 @@ for label, act_fn in (("隐身", lambda p: p._toggle_visible()), ("退出", lamb
     act_fn(p3)
     pump()
     check(f"{label}关窗口: 立刻停音乐", p3.audio.stop_battle_music.called and w3._closing is True)
+check("PetWindow 把 play_menu_move / play_menu_select 当界面音效回调传给战斗窗口",
+      win._ui_move == pet.audio.play_menu_move and win._ui_select == pet.audio.play_menu_select)
 p5 = make_pet()
 open_battle(p5)
 p5.audio.play_battle_sfx.reset_mock()

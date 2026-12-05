@@ -13,7 +13,7 @@ StrongFocus,不带 WindowDoesNotAcceptFocus / WA_ShowWithoutActivating
 物理字号用 pixel_font 画。
 
 本模块不知道 PetWindow、AudioManager、台词 JSON、stats、config(声音只是 PetWindow 传进来的
-两个回调:sfx_play(名字) / sfx_stop())。两种用法:
+四个回调:sfx_play(名字) / sfx_stop(),菜单画面的 ui_move() / ui_select())。两种用法:
 - 单独预览(tools/battle_preview.py):画虚线"小花"占位框和窗口内的占位气泡;
 - 附着在小花上(attached=True,由 PetWindow 打开):不画占位框和窗口内气泡,
   say 事件只通过 said 信号交给小花本人用对话框说;发射点(speakers[0].origin)
@@ -79,7 +79,7 @@ class BattleWindow(QWidget):
 
     def __init__(self, difficulty="normal", practice="auto", god=False, scale=2, seed=None,
                  always_on_top=True, assets=None, parent=None, attached=False, sfx_play=None, sfx_stop=None,
-                 lines=None, best=None):
+                 lines=None, best=None, ui_move=None, ui_select=None):
         if difficulty not in rules.DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         if int(scale) < 1:
@@ -89,6 +89,8 @@ class BattleWindow(QWidget):
         self._lines = lines  # 预览用:battle_lines.BattleLines,没有就退回占位文字
         self._sfx_play = sfx_play  # callable(name) 或 None(预览没有声音)
         self._sfx_stop = sfx_stop  # callable() 立刻停掉 game over 音乐,或 None
+        self._ui_move = ui_move  # callable() 菜单里移动选中项的声音(AudioManager.play_menu_move),或 None
+        self._ui_select = ui_select  # callable() 确认/点 × 的声音(play_menu_select),或 None
         self._speaker_origin = (160.0, 96.0)  # 逻辑坐标;默认是网页版小花占位框的位置
         super().__init__(parent, self._window_flags())
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -195,6 +197,13 @@ class BattleWindow(QWidget):
     def _sfx(self, name):
         if self._sfx_play is not None and not self._closing:  # 窗口一关就不会再有声音
             self._sfx_play(name)
+
+    def _ui(self, kind):
+        """READY / 暂停 / 结束画面的界面音效(和右键菜单同一套,受"界面音效"开关管、有去抖,
+        这些都在 AudioManager 里)。局中不会走到这里。"""
+        cb = self._ui_move if kind == "move" else self._ui_select
+        if cb is not None and not self._closing:
+            cb()
 
     def _stop_music(self):
         if self._sfx_stop is not None:
@@ -445,6 +454,7 @@ class BattleWindow(QWidget):
         if not (0 <= index < len(rows)):
             return
         label = rows[index][0]
+        self._ui("select")
         if self._state == STATE_READY:
             self._difficulty = rules.DIFFICULTY_ORDER[index]
             self._menu_index = index
@@ -465,7 +475,10 @@ class BattleWindow(QWidget):
         rows = self._rows()
         if not rows:
             return
+        before = self._menu_index
         self._menu_index = (self._menu_index + delta) % len(rows)
+        if self._menu_index != before:
+            self._ui("move")
         if self._state == STATE_READY:
             self._difficulty = rules.DIFFICULTY_ORDER[self._menu_index]
             self._battle = self._new_battle()
@@ -536,6 +549,7 @@ class BattleWindow(QWidget):
         for i, (_, r) in enumerate(self._rows()):
             if r.contains(QPointF(x, y)) and i != self._menu_index:
                 self._menu_index = i
+                self._ui("move")
                 if self._state == STATE_READY:
                     self._difficulty = rules.DIFFICULTY_ORDER[i]
                     self._battle = self._new_battle()
@@ -554,6 +568,7 @@ class BattleWindow(QWidget):
         if time.perf_counter() - self._opened_at < self._click_grace_s:
             return
         if self._close_visible() and self._close_rect().contains(pt):
+            self._ui("select")
             self.close()
             return
         for i, (_, r) in enumerate(self._rows()):

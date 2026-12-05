@@ -1667,6 +1667,7 @@ class PetWindow(QWidget):
                 difficulty=difficulty, best=best if isinstance(best, dict) else {},
                 always_on_top=self._always_on_top, scale=scale, attached=True,
                 sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
+                ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,  # same blips as the right-click menu
             )
             win.run_finished.connect(self._on_battle_run_finished)
             win.difficulty_chosen.connect(self._on_battle_difficulty_chosen)
