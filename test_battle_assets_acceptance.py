@@ -59,7 +59,7 @@ for i in range(11):
 WAV_PARAMS = {
     # name: (seconds, rate, channels, bits)
     "damage.wav": (0.451, 44100, 2, 16),
-    "gameover.wav": (46.357, 44100, 2, 16),
+    "gameover.wav": (46.357, 22050, 1, 16),
     "heal.wav": (0.435, 44100, 2, 16),
     "heart_crack.wav": (0.710, 44100, 1, 16),
     "heart_shatter.wav": (0.710, 44100, 1, 16),
