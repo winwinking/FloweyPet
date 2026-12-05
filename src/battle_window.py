@@ -12,7 +12,11 @@ StrongFocus,不带 WindowDoesNotAcceptFocus / WA_ShowWithoutActivating
 情况窗口尺寸会四舍五入,最多错半个物理像素。)文字在 resetTransform 之后按
 物理字号用 pixel_font 画。
 
-本模块不知道小花、音效、台词 JSON、stats、config:say 事件先用占位气泡显示,
+本模块不知道 PetWindow、音效、台词 JSON、stats、config。两种用法:
+- 单独预览(tools/battle_preview.py):画虚线"小花"占位框和窗口内的占位气泡;
+- 附着在小花上(attached=True,由 PetWindow 打开):不画占位框和窗口内气泡,
+  say 事件只通过 said 信号交给小花本人用对话框说;发射点(speakers[0].origin)
+  由 set_speaker_from_screen 用小花的屏幕位置换算,并夹到打得到框的范围内。
 一局结束只发 run_finished 信号,最高纪录只在窗口存活期间记在内存里。
 """
 import math
@@ -26,6 +30,7 @@ from PyQt6.QtWidgets import QWidget
 import battle_rules as rules
 from battle_assets import BattleAssets
 from fonts import pixel_font
+from win_zorder import apply_topmost
 
 W = rules.W
 H = rules.H
@@ -46,6 +51,8 @@ DEATH_HOLD_S = 0.8  # 碎心图停多久
 DEATH_SHARD_S = 1.4  # 碎片飞散多久
 SHARD_GRAVITY = 260.0
 
+SPEAKER_REACH = 110  # 发射点离战斗框边缘最远这么多逻辑像素(再远颗粒飞到框之前就会被"飞太远"回收)
+
 FS = 12  # 基础字号(逻辑像素)。fusion-pixel 的原生网格是 12px,12*整数倍最清晰
 FS_BIG = 24
 
@@ -65,14 +72,17 @@ KEY_PAUSE = (Qt.Key.Key_P, Qt.Key.Key_Escape)
 class BattleWindow(QWidget):
     closed = pyqtSignal()
     run_finished = pyqtSignal(str, float, bool)  # 难度, 坚持秒数, 是否打破旧纪录
+    said = pyqtSignal(str)  # 规则层的 say 事件(台词池名,如 "hit"),附着在小花上时由小花来说
 
     def __init__(self, difficulty="normal", practice="auto", god=False, scale=2, seed=None,
-                 always_on_top=True, assets=None, parent=None):
+                 always_on_top=True, assets=None, parent=None, attached=False):
         if difficulty not in rules.DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         if int(scale) < 1:
             raise ValueError("scale must be a positive integer")
         self._pin = always_on_top
+        self._attached = bool(attached)
+        self._speaker_origin = (160.0, 96.0)  # 逻辑坐标;默认是网页版小花占位框的位置
         super().__init__(parent, self._window_flags())
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, False)
@@ -105,6 +115,7 @@ class BattleWindow(QWidget):
         self._opened_at = time.perf_counter()
         self._last = time.perf_counter()
         self._closing = False
+        self._closed_emitted = False
         self._fonts = {}
 
         self._battle = self._new_battle()  # 未开始的一局,只用来给 READY 画面出快照
@@ -125,6 +136,47 @@ class BattleWindow(QWidget):
 
     def is_pinned(self):
         return self._pin
+
+    def set_always_on_top(self, pin):
+        """运行时切置顶:直接改 Win32 Z 序(不 setWindowFlags,免得窗口被销毁重建、闪一下),
+        和 ChatBox 一样。"""
+        if pin == self._pin:
+            return
+        self._pin = pin
+        apply_topmost(self, pin)
+
+    @property
+    def attached(self):
+        return self._attached
+
+    @property
+    def speaker_origin(self):
+        return self._speaker_origin
+
+    @staticmethod
+    def clamp_speaker_origin(x, y, arena=rules.BASE_BOX, reach=SPEAKER_REACH):
+        """把发射点夹到"颗粒飞得到框"的范围内:超出时沿"框中心 -> 发射点"这条射线
+        往回收,方向不变(小花在哪个方向,颗粒就从哪个方向来)。"""
+        ax, ay, aw, ah = arena
+        cx, cy = ax + aw / 2.0, ay + ah / 2.0
+        dx, dy = x - cx, y - cy
+        k = max(abs(dx) / (aw / 2.0 + reach), abs(dy) / (ah / 2.0 + reach))
+        if k > 1.0:
+            dx, dy = dx / k, dy / k
+        return cx + dx, cy + dy
+
+    def screen_to_logic(self, gx, gy):
+        """屏幕坐标 -> 战斗画布的逻辑坐标(320x300)。"""
+        return (gx - self.x()) * W / float(max(1, self.width())), (gy - self.y()) * H / float(max(1, self.height()))
+
+    def set_speaker_from_screen(self, gx, gy):
+        """用小花在屏幕上的位置设发射点(窗口必须已经摆好位置)。返回夹过之后的逻辑坐标。
+        只影响之后新开的一局;READY/结束画面时马上生效。"""
+        lx, ly = self.screen_to_logic(gx, gy)
+        self._speaker_origin = self.clamp_speaker_origin(lx, ly)
+        if self._state in (STATE_READY, STATE_OVER) or not self._battle.running:
+            self._battle = self._new_battle()
+        return self._speaker_origin
 
     @staticmethod
     def _screen_dpr():
@@ -168,7 +220,8 @@ class BattleWindow(QWidget):
         self._keys.clear()
         self._battle.inp.clear()
         super().closeEvent(event)
-        if event.isAccepted():
+        if event.isAccepted() and not self._closed_emitted:
+            self._closed_emitted = True
             self.closed.emit()
 
     def hideEvent(self, event):
@@ -205,7 +258,8 @@ class BattleWindow(QWidget):
 
     def _new_battle(self, seed=None):
         return rules.Battle(self._difficulty, seed=seed, practice=self._practice, god=self._god,
-                            best=self._best.get(self._difficulty, 0.0))
+                            best=self._best.get(self._difficulty, 0.0),
+                            speakers=[rules.Speaker(self._speaker_origin)])
 
     def start_game(self, point=None):
         seed = None if self._seed is None else self._seed + self._games
@@ -282,7 +336,9 @@ class BattleWindow(QWidget):
     def _handle_events(self, events):
         for e in events:
             if e.kind == rules.EV_SAY:
-                self._bubble = [SAY_PLACEHOLDER % e.data["line"], BUBBLE_SECONDS]
+                if not self._attached:
+                    self._bubble = [SAY_PLACEHOLDER % e.data["line"], BUBBLE_SECONDS]
+                self.said.emit(e.data["line"])
             elif e.kind == rules.EV_DEATH:
                 self._on_death(e.data)
 
@@ -513,8 +569,9 @@ class BattleWindow(QWidget):
         bw, bh = int(round(snap.arena[2])), int(round(snap.arena[3]))
 
         self._draw_hud(p, snap)
-        self._draw_speaker_box(p)
-        self._draw_bubble(p)
+        if not self._attached:
+            self._draw_speaker_box(p)
+            self._draw_bubble(p)
         # 战斗框:3 像素白边画在框外面
         white = QColor(WHITE)
         p.fillRect(bx - 3, by - 3, bw + 6, 3, white)
