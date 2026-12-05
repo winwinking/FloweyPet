@@ -152,7 +152,7 @@ check("READY: Esc 退出(关闭窗口并发 closed)", closed == [1] and win._tim
 
 # 防误触:刚打开的 0.3 秒里点击无效
 win = BattleWindow(assets=ASSETS, god=True)
-cx, cy = row_center(win, "正常")
+cx, cy = row_center(win, "二级")
 mouse(win, "press", cx, cy)
 check("刚打开 0.3 秒内的点击不开局(防止点菜单的那一下直接开局)", win.state == STATE_READY)
 win._click_grace_s = 0.0
@@ -164,7 +164,7 @@ win = make()
 mouse(win, "press", 70, 200)  # READY 画面框内但不在任何一行上
 mouse(win, "press", 160, 20)
 check("READY: 点空白处不开局(避免误触)", win.state == STATE_READY)
-cx, cy = row_center(win, "恶毒")
+cx, cy = row_center(win, "三级")
 mouse(win, "move", cx, cy)
 check("READY: 鼠标移到行上选中该难度", win.difficulty == "evil" and win._menu_index == 2)
 mouse(win, "press", cx, cy)
@@ -489,6 +489,53 @@ check("open_and_focus 推迟到事件循环(调用时还没显示)", not win.isV
 QTest.qWait(50)
 check("事件循环转一下之后窗口显示、计时器在跑", win.isVisible() and win._timer.isActive())
 win.close()
+
+# ===================================================================== 8b
+# 难度显示名:一级/二级/三级(内部键名 gentle/normal/evil 不变)
+import battle_rules as _rules  # noqa: E402
+
+check("显示名: gentle=一级 normal=二级 evil=三级", _rules.DIFFICULTY_LABELS == {"gentle": "一级", "normal": "二级", "evil": "三级"})
+check("内部键名没变(规则/config/stats 用的还是 gentle/normal/evil)", tuple(_rules.DIFF) == ("gentle", "normal", "evil") and _rules.DIFFICULTY_ORDER == ("gentle", "normal", "evil"))
+win = make(difficulty="normal")
+check("READY 画面三行的标签是 一级/二级/三级", [r[0] for r in win._rows()] == ["一级", "二级", "三级"])
+drawn = []
+_orig_text = win._text
+win._text = lambda p, s, *a, **k: (drawn.append(s), _orig_text(p, s, *a, **k))[1]
+win.render_frame()
+check("READY 画面画出来的字里有 一级/二级/三级,没有旧的难度名", {"一级", "二级", "三级"} <= set(drawn) and not ({"温柔", "正常", "恶毒"} & set(drawn)), str(drawn))
+check("没选中的两行各有一个星号(选中的那行没有)", drawn.count("*") == 2, str(drawn))
+check("左上角 HUD 的难度标签是'二级·无敌'(win 是无敌的测试窗口)", "二级·无敌" in drawn, str(drawn))
+win.close()
+for diff, label in (("gentle", "一级"), ("evil", "三级")):
+    w2 = make(difficulty=diff, god=False)
+    seen = []
+    o2 = w2._text
+    w2._text = lambda p, s, *a, **k: (seen.append(s), o2(p, s, *a, **k))[1]
+    w2.render_frame()
+    check(f"HUD 难度标签跟着改({diff} -> {label})", label in seen, str(seen))
+    w2.close()
+
+# 红心画在星号的位置上、盖住星号
+for sel_diff, sel_i in (("gentle", 0), ("normal", 1), ("evil", 2)):
+    w3 = make(difficulty=sel_diff)
+    img = w3.render_frame()
+    for i, (lab, r) in enumerate(w3._rows()):
+        base = r.y() + 22
+        star_w = w3._text_width("*", 24)
+        x0 = 160 - (star_w + 8 + w3._text_width(lab, 24)) / 2.0
+        cx, cy = x0 + star_w / 2.0, base - 6
+        got = rgb(img, cx, cy, 2)
+        if i == sel_i:
+            check(f"选中 {lab}: 红心画在星号的位置上(星号中心是红色)", got == (255, 0, 0), str(got))
+        else:
+            # 没选中:星号位置是白色星号,不是红心。星号在中心附近有白色像素
+            whites = sum(1 for dx in range(-4, 5) for dy in range(-6, 7) if rgb(img, cx + dx * 0.5, cy + dy * 0.5, 2) == (255, 255, 255))
+            reds = sum(1 for dx in range(-4, 5) for dy in range(-6, 7) if rgb(img, cx + dx * 0.5, cy + dy * 0.5, 2) == (255, 0, 0))
+            check(f"没选中 {lab}: 星号位置有白色星号、没有红心", whites > 0 and reds == 0, f"white={whites} red={reds}")
+    w3.close()
+bw_src = (Path(__file__).resolve().parent / "src" / "battle_window.py").read_text(encoding="utf-8")
+sp_src = (Path(__file__).resolve().parent / "src" / "stats_panel.py").read_text(encoding="utf-8")
+check("battle_window.py / stats_panel.py 里不再有旧的难度名字面量", not any(n in bw_src + sp_src for n in ("温柔", "恶毒")))
 
 # ===================================================================== 9
 # 预览脚本的参数

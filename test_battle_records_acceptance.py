@@ -306,17 +306,17 @@ def labels_of(panel):
 
 panel = StatsPanel(metrics, audio=None, always_on_top=True, ui_scale=1.0, min_font_px=10)
 texts = labels_of(panel)
-check("记录面板有三行战斗纪录(温柔/正常/恶毒)", all(t in texts for t in ("躲颗粒·温柔", "躲颗粒·正常", "躲颗粒·恶毒")), str(texts))
-i = texts.index("躲颗粒·正常")
-check("正常档显示'xx.x秒'", texts[i + 1] == f"{stats_r.battle_best()['normal']:.1f}秒", texts[i + 1])
-check("温柔档显示 99.0秒,恶毒档显示 33.3秒", texts[texts.index("躲颗粒·温柔") + 1] == "99.0秒" and texts[texts.index("躲颗粒·恶毒") + 1] == "33.3秒")
+check("记录面板有三行战斗纪录(一级/二级/三级)", all(t in texts for t in ("躲颗粒·一级", "躲颗粒·二级", "躲颗粒·三级")), str(texts))
+i = texts.index("躲颗粒·二级")
+check("二级档显示'xx.x秒'", texts[i + 1] == f"{stats_r.battle_best()['normal']:.1f}秒", texts[i + 1])
+check("一级档显示 99.0秒,三级档显示 33.3秒", texts[texts.index("躲颗粒·一级") + 1] == "99.0秒" and texts[texts.index("躲颗粒·三级") + 1] == "33.3秒")
 panel.close()
 
 m0 = dict(metrics)
 m0["battle_best"] = {"gentle": 0.0, "normal": 0.0, "evil": 0.0}
 p0 = StatsPanel(m0, audio=None, always_on_top=True, ui_scale=1.0, min_font_px=10)
 t0 = labels_of(p0)
-check("没有成绩的档显示'暂无'", [t0[t0.index(f'躲颗粒·{n}') + 1] for n in ("温柔", "正常", "恶毒")] == ["暂无"] * 3)
+check("没有成绩的档显示'暂无'", [t0[t0.index(f'躲颗粒·{n}') + 1] for n in ("一级", "二级", "三级")] == ["暂无"] * 3)
 p0.close()
 for label, bad in (("缺这个键", "__missing__"), ("None", None), ("MagicMock", MagicMock()), ("不是 dict", [1, 2])):
     mm = dict(metrics)
@@ -326,7 +326,7 @@ for label, bad in (("缺这个键", "__missing__"), ("None", None), ("MagicMock"
         mm["battle_best"] = bad
     pn = StatsPanel(mm, audio=None, always_on_top=True, ui_scale=1.0, min_font_px=10)
     tn = labels_of(pn)
-    check(f"metrics['battle_best'] {label}: 面板不崩、三档显示'暂无'", [tn[tn.index(f'躲颗粒·{n}') + 1] for n in ("温柔", "正常", "恶毒")] == ["暂无"] * 3)
+    check(f"metrics['battle_best'] {label}: 面板不崩、三档显示'暂无'", [tn[tn.index(f'躲颗粒·{n}') + 1] for n in ("一级", "二级", "三级")] == ["暂无"] * 3)
     pn.close()
 for scale in (1.0, 0.625, 1.25):
     pn = StatsPanel(metrics, audio=None, always_on_top=True, ui_scale=scale, min_font_px=10)

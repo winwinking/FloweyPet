@@ -42,7 +42,8 @@ STATE_PLAYING = "playing"
 STATE_DYING = "dying"
 STATE_OVER = "over"
 
-DIFF_LABELS = {"gentle": "温柔", "normal": "正常", "evil": "恶毒"}
+DIFF_LABELS = rules.DIFFICULTY_LABELS  # gentle=一级 normal=二级 evil=三级(只改显示名)
+STAR_GAP = 8  # READY 画面每一行"* 一级"里星号和字之间的空隙(逻辑像素)
 SAY_PLACEHOLDER = "【占位】%s"
 BUBBLE_SECONDS = 2.8
 
@@ -780,7 +781,18 @@ class BattleWindow(QWidget):
             self._text(p, msg, cx, by + 52, FS, MUTED, "center")
         for i, (label, r) in enumerate(self._rows()):
             selected = i == self._menu_index
-            self._text(p, label, 160, r.y() + 22, FS_BIG, YELLOW if selected else WHITE, "center")
+            base = r.y() + 22
+            if self._state == STATE_READY:
+                # 照原版菜单:每行是"* 一级",选中的那行红心画在星号的位置上、盖住星号
+                star_w = self._text_width("*", FS_BIG)
+                x0 = 160 - (star_w + STAR_GAP + self._text_width(label, FS_BIG)) / 2.0
+                if selected:
+                    p.drawImage(QPoint(int(round(x0 + star_w / 2.0 - 8)), int(round(base - 14))), self._assets.heart)
+                else:
+                    self._text(p, "*", x0, base, FS_BIG, WHITE)
+                self._text(p, label, x0 + star_w + STAR_GAP, base, FS_BIG, YELLOW if selected else WHITE)
+                continue
+            self._text(p, label, 160, base, FS_BIG, YELLOW if selected else WHITE, "center")
             if selected:
                 p.drawImage(QPoint(int(r.x()) + 8, int(r.y()) + 6), self._assets.heart)
 

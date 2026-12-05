@@ -12,6 +12,7 @@ accompanies it (from stats_roast.json via roast.py) is spoken by Flowey
 through the normal dialogue box, since it carries a face per line and the
 panel has no sprite of its own to show it on.
 """
+from battle_rules import DIFFICULTY_LABELS, DIFFICULTY_ORDER
 from undertale_ui import (
     HoverButton,
     MenuRow,
@@ -66,7 +67,7 @@ class StatsPanel(UndertalePopup):
         battle = battle if isinstance(battle, dict) else {}
         battle_rows = [
             (f"躲颗粒·{name}", _fmt_battle(battle.get(key)))
-            for key, name in (("gentle", "温柔"), ("normal", "正常"), ("evil", "恶毒"))
+            for key, name in ((k, DIFFICULTY_LABELS[k]) for k in DIFFICULTY_ORDER)
         ]
         rows += battle_rows
         # Width is derived from the actual rendered font/scale for these

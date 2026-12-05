@@ -61,6 +61,8 @@ DIFF = {
     "evil": {"mult": 1.2, "dmg": 4, "gap": 2, "cap_max": 3, "cap_every": 40},
 }
 DIFFICULTY_ORDER = ("gentle", "normal", "evil")
+# 只是显示名(界面、记录面板用);config / stats / 规则里的键名一直是 gentle / normal / evil。
+DIFFICULTY_LABELS = {"gentle": "一级", "normal": "二级", "evil": "三级"}
 
 COLORS = {"white": "#ffffff", "blue": "#3fa9ff", "orange": "#ff9f1a", "green": "#3ad43a"}
 
