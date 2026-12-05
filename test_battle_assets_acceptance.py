@@ -59,6 +59,7 @@ for i in range(11):
 WAV_PARAMS = {
     # name: (seconds, rate, channels, bits)
     "damage.wav": (0.451, 44100, 2, 16),
+    "gameover.wav": (46.357, 44100, 2, 16),
     "heal.wav": (0.435, 44100, 2, 16),
     "heart_crack.wav": (0.710, 44100, 1, 16),
     "heart_shatter.wav": (0.710, 44100, 1, 16),
@@ -98,7 +99,7 @@ for name, (secs, rate, ch, bits) in sorted(WAV_PARAMS.items()):
             got = (round(w.getnframes() / w.getframerate(), 3), w.getframerate(), w.getnchannels(), w.getsampwidth() * 8)
         check(f"参数: {name} = {secs}s/{rate}Hz/{ch}ch/{bits}bit", got == (secs, rate, ch, bits), str(got))
 wavs_on_disk = sorted(q.name for q in paths.BATTLE_SOUNDS_DIR.glob("*") if q.is_file())
-check("sounds/battle 恰好 7 个 wav", wavs_on_disk == sorted(WAV_PARAMS), str(wavs_on_disk))
+check("sounds/battle 恰好 8 个 wav", wavs_on_disk == sorted(WAV_PARAMS), str(wavs_on_disk))
 
 rel_text = (ROOT / "tools" / "build_release.py").read_text(encoding="utf-8")
 for sentinel in ("assets/battle/soul/heart.png", "assets/battle/pellet.png", "assets/sounds/battle/hurt.wav"):
