@@ -45,6 +45,8 @@ SOUNDS_DIR = ASSETS_DIR / "sounds"
 SFX_DIR = ASSETS_DIR / "sfx"  # Undertale-menu move/select blips (see undertale_ui.py)
 FONTS_DIR = ASSETS_DIR / "fonts"
 FONT_DIR = ASSETS_DIR / "font"  # DSEG7 digit font lives here (singular, per spec)
+BATTLE_ASSETS_DIR = ASSETS_DIR / "battle"  # 战斗(躲颗粒/回合制)的图片素材
+BATTLE_SOUNDS_DIR = SOUNDS_DIR / "battle"  # 战斗音效 wav
 # Optional dedicated exit animation; if empty/missing, PetWindow falls back
 # to playing APPEAR_DIR's frames in reverse (the "burrow back into the
 # ground" effect), which is the actual "spawn" animation already in use.
@@ -60,6 +62,7 @@ DIALOGUE_CHASE_PATH = APP_DIR / "dialogues_chase.json"  # reminder-chase (追讨
 DIALOGUE_SPAM_PATH = APP_DIR / "dialogues_spam.json"  # anti-spam escalation line pools, see dialogue_arbiter.py
 DIALOGUE_GAME_PATH = APP_DIR / "dialogues_game.json"  # UNDERTALE/DELTARUNE launch-detect egg lines, see game_detector.py
 DIALOGUE_ANTICHEAT_PATH = APP_DIR / "dialogues_anticheat.json"  # auto-clicker + save-tamper line pools, see anticheat.py
+DIALOGUE_BATTLE_PATH = APP_DIR / "dialogues_battle.json"  # 战斗(躲颗粒)台词池 start/hit/soul/m1/m5/m10/death/record, see battle_lines.py
 STATS_ROAST_PATH = APP_DIR / "stats_roast.json"
 CONFIG_PATH = USER_DATA_DIR / "config.json"
 API_KEY_PATH = USER_DATA_DIR / "api_key.txt"  # the API chat key, deliberately NOT in config.json, see api_key_store.py

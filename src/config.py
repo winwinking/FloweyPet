@@ -35,6 +35,7 @@ DEFAULTS = {
     "lock_disable_drag": False,   # 锁定时是否额外禁止拖动桌宠本体（默认允许拖动，锁定后仍可移动位置）
     "lock_hint_click_threshold": 10,  # 锁定期间点击桌宠本体累计这么多次，播一句"我被锁住了"提示
     "lock_hint_cooldown_seconds": 300,  # 锁定提示台词的冷却
+    "battle_difficulty": "normal",  # 战斗(躲颗粒)上次选的难度 gentle/normal/evil,READY 画面默认选中它
     "volume": 0.8,
     "muted": False,
     "idle_animation": True,  # False: idle shows one still frame instead of looping the 3 idle frames

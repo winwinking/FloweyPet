@@ -31,6 +31,7 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 
 - **桌面陪伴**：可拖拽的桌宠，置顶开关，点击反应，待机动画（可关闭，改为静止）
 - **Undertale 战斗菜单**：右键菜单仿照游戏的「战斗 / 行动 / 物品 / 存档点 / 仁慈」，点进分类再选具体功能
+- **战斗（躲颗粒）**（3.5.0 起）：右键「战斗」就能和小花玩躲颗粒的无尽小游戏，三档难度，会记录你撑得最久的一局，详见[战斗（躲颗粒）](#战斗躲颗粒)
 - **锁定**：锁定后鼠标直接穿透小花，玩游戏、看视频时不会误点；右键菜单和托盘都能锁定和解锁
 - **窗口化游戏也能置顶**：开着置顶时，小花会一直待在窗口化游戏上面
 - **大小调节**：7 档缩放（200 / 150 / 125 / 100 / 75 / 50 / 25%），都是整数倍，小花和对话框一起缩放；改大小后小花不会跑到屏幕外
@@ -38,11 +39,33 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - **数百句台词**：登场、待机闲聊、点击反应、菜单台词、隐藏彩蛋，全部写在 `dialogue*.json` 里，改台词不用碰代码
 - **番茄钟**：专注/休息时长可调，小花身上直接显示倒计时
 - **会追讨的提醒**：喝水/吃饭/睡觉提醒，你要是只划掉不理他，他会分阶段继续追问
-- **"记录"面板**：陪伴天数、点击/互动/调情次数、彩蛋收集进度
+- **"记录"面板**：陪伴天数、点击/互动/调情次数、彩蛋收集进度、战斗最高纪录
 - **游戏彩蛋**：检测到你打开 UNDERTALE / DELTARUNE 时会说话（只看进程名）
 - **聊天**（3.4.0 起）：右键「行动 → 聊天」，打字回车就能跟小花说话，他一句一个对话框、一个表情地回你。需要你自己的 API key，见[3.4.0 更新内容](#340-更新内容)
 - **一键更新**：有新版本时小花会告诉你，托盘里会出现"更新到 vX"，点一下就会自动下载、校验、替换并重启（从 3.3.0 起可用，见[升级到 3.3.0 与一键更新](#升级到-330-与一键更新)）
 - **换版本不丢记录**：从 3.2.0 开始，设置和记录存放在固定位置，以后升级不用再手动搬
+
+### 战斗（躲颗粒）
+
+右键小花 →「战斗」，就能和小花玩一个躲颗粒的小游戏：一直躲，躲到撑不住为止（无尽模式）。
+
+- **怎么开始**：战斗窗口会出现在小花旁边，颗粒从小花那个方向打过来。先选难度：`* 一级`、`* 二级`、`* 三级`（上下键或 W / S 选，也可以用鼠标点），按空格，或者点某一行，就开始。小花会记住你上次选的难度。想退出，按 Esc 或点右上角的 ×。
+- **怎么玩**：用鼠标，红心会追着光标跑（有速度上限，不会瞬移）；也可以用 WASD / 方向键。你有 20 点血，被打中会扣血，之后有 1 秒无敌。红心变蓝的时候会往下掉，用空格 / 上键 / 点击起跳。按 P 或 Esc 暂停；窗口失去焦点（比如你点了别的窗口）时会自动暂停，回来点一下窗口或按空格 / P 继续。
+- **颗粒的颜色**：
+  - **白色**：碰到就扣血。
+  - **蓝色**：别动就不扣血，碰到时你在动才会扣血。
+  - **橙色**：要一直动才不扣血，碰到时你停着不动才会扣血。
+  - **绿色**：回血。从上面慢慢落下来的那种回 2 点，带着几颗白色护卫从侧面飘过来的那种回 3 点。
+- **越撑越难**：撑得越久，花样越多（一共 17 种），颗粒也越快；每隔一段时间有喘口气的空档，血不满时会送来绿色颗粒。
+- **纪录**：三档难度各记一个最高的坚持秒数，在右键 →「物品 → 记录」里看；关掉小花再打开也还在。
+- **声音**：战斗里的音效（被打中、回血、红心变蓝、心碎）和被打倒后的 game over 音乐，受「存档点 → 静音」和「音量」管，打开静音时正在放的音乐会立刻停。战斗菜单里选择、确认时的"嘀 / 咔"，受「存档点 → 界面音效」开关管。
+- **战斗中的小花**：他在专心看你躲，不理你的点击、拖动和右键，也不会随机闲聊；他会在战斗里说话（开局、被打中、撑过 1 / 5 / 10 分钟、被打倒、破纪录），台词在 `dialogues_battle.json` 里，可以直接改。隐身、锁定、退出小花时，战斗窗口会自动关掉。
+
+### 3.5.0 更新内容
+
+- **新增「战斗」（躲颗粒无尽模式）**：17 种花样、两种回血（从上面落下的回 2，带护卫的回 3）、三档难度（一级 / 二级 / 三级）、最高纪录、战斗音效和 game over 音乐、战斗里小花会说的台词。玩法见[战斗（躲颗粒）](#战斗躲颗粒)
+- **"记录"面板新增战斗纪录**：三档难度各一行
+- **隐私说明更新**：[联网与隐私](#联网与隐私)里补充了 API 聊天的说明
 
 ### 3.4.1 更新内容
 
@@ -126,7 +149,8 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - 小花的联网行为有三种：
   - **检查更新**：定期读取本仓库里一个公开的 `version.json`，看有没有新版本。请求里除了版本号不带任何信息。
   - **一键更新**：只有你点了托盘里的"更新到 vX"才会发生。小花会从本仓库的 GitHub Releases 下载更新包，用 `version.json` 里的 SHA256 和大小校验完整性，通过后才会替换程序文件。你不点，就不会下载，也不会替换任何东西。
-  - **API 聊天**（3.4.0 起）：只有配了 key 之后，你给小花发消息，或者在「API 设置」面板里点保存时才会联网。发出去的是：你打的话、小花的人设（`persona.md`）、最近几轮对话、现在几点、陪伴了几天，以及程序自己加的几条回复格式要求。这些直接发到你自己填的服务商地址（默认是 DeepSeek），不经过作者的任何服务器；只使用 https。
+  - **API 聊天**（3.4.0 起）：只有配了 key 之后，你给小花发消息，或者在「API 设置」面板里点保存时才会联网。发出去的是：你打的话、小花的人设（`persona.md`）、最近几轮对话、现在几点、陪伴了几天，以及程序自己加的几条回复格式要求。这些直接发到你自己填的服务商地址（默认是 DeepSeek），不经过作者的任何服务器；只使用 https。**不用聊天就不会发送任何内容。**
+- 聊天的费用和发出去的内容怎么被处理，以你选的服务商（例如 DeepSeek）的收费规则和隐私政策为准。作者收不到任何数据。
 - 除了上面这三种，小花不上传任何东西；API 聊天发出的内容只会发给你选的那个服务商。
 - 你的 API key 存在 `%APPDATA%\FloweyPet\api_key.txt`，是纯文本，不在 `config.json` 里。请不要把这个文件发给别人。想删掉，在「存档点 → API 设置」里点「删除钥匙」即可。
 - 聊天内容不会保存到任何文件，退出小花就忘了。日志里不记聊天内容，也不记 key。
@@ -189,7 +213,7 @@ tools/             测试运行脚本
 ### 鸣谢与免责声明
 
 - 《Undertale》与 Flowey 由 Toby Fox 创作。本项目是非官方粉丝作品，与 Toby Fox 无关，也未获得其背书。
-- 角色美术与部分音效改编自《Undertale》原作，仅用于本粉丝项目，版权归原作者所有。
+- 角色美术、战斗界面的图片和音效（含 game over 音乐）以及部分其他音效改编自《Undertale》原作，仅用于本粉丝项目，版权归原作者所有。
 - 菜单音效来自《Undertale》同人免费素材包，感谢为《Undertale》为爱发电的同人创作者们，感谢b站用户事牢梓喵提供select音频和存档音频。
 - 字体：
   - [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，作者 TakWolf，SIL Open Font License 1.1，许可证见 `assets/fonts/FUSION-PIXEL-LICENSE.txt`
@@ -210,6 +234,7 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 
 - **Desktop companion** — draggable pet, always-on-top toggle, click reactions, idle animation (can be switched to a still frame)
 - **Undertale battle menu** — the right-click menu follows the game's FIGHT / ACT / ITEM / SAVE / MERCY layout
+- **Battle (dodge the pellets)** (from 3.5.0) — right-click → 战斗 starts an endless dodging game with Flowey, three difficulty levels and a best-time record; see [Battle (dodge the pellets)](#battle-dodge-the-pellets)
 - **Lock** — makes Flowey click-through so you can't hit him by accident while gaming or watching videos; lock/unlock from the right-click menu or the tray
 - **Stays above windowed games** when always-on-top is on
 - **Size tiers** — 200 / 150 / 125 / 100 / 75 / 50 / 25% (whole-number steps), pet and dialogue bubble scale together; resizing keeps Flowey on screen
@@ -217,11 +242,33 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 - **Hundreds of lines** — all in `dialogue*.json`, editable without touching code
 - **Pomodoro timer** with an on-pet countdown
 - **Reminders that follow up** if you dismiss them without responding
-- **Stats panel** — days together, clicks, interactions, easter-egg progress
+- **Stats panel** — days together, clicks, interactions, easter-egg progress, battle best times
 - **Game easter eggs** — reacts when UNDERTALE / DELTARUNE starts (process name only)
 - **Chat** (from 3.4.0) — right-click → ACT → 聊天, type and press Enter to talk to Flowey; he answers one sentence per bubble, one expression per sentence. Needs your own API key, see [What's new in 3.4.0](#whats-new-in-340)
 - **One-click update** — Flowey tells you when a new version is out, and the tray gets an "Update to vX" entry that downloads, verifies, replaces and restarts for you (from 3.3.0 on; see [Upgrading to 3.3.0 and one-click update](#upgrading-to-330-and-one-click-update))
 - **Data survives upgrades** — from 3.2.0 on, settings and stats live in a fixed folder
+
+### Battle (dodge the pellets)
+
+Right-click Flowey → 战斗 (FIGHT) to play a small dodging game against him: keep dodging for as long as you can (endless mode).
+
+- **Starting** — the battle window appears next to Flowey, and the pellets come from his direction. First pick a difficulty: `* 一级` (level 1), `* 二级` (level 2) or `* 三级` (level 3) with Up/Down or W/S, or click one; press Space, or click one of the rows, to start. Flowey remembers the level you picked last time. To leave, press Esc or click the × in the top-right corner.
+- **Playing** — use the mouse (the red heart chases the cursor at a limited speed, it doesn't teleport) or WASD / the arrow keys. You have 20 HP; a hit costs HP and gives you 1 second of invincibility. When the heart turns blue it falls under gravity: jump with Space / Up / a click. Press P or Esc to pause; the game also pauses by itself whenever the window loses focus (for example when you click another window) — click the window or press Space / P to continue.
+- **Pellet colours**
+  - **White** — hurts when touched.
+  - **Blue** — safe if you stand still; it only hurts if you are moving when it touches you.
+  - **Orange** — safe only if you keep moving; it hurts if you are standing still when it touches you.
+  - **Green** — heals. The kind that slowly drops from the top heals 2 HP; the kind that drifts in from the side with a few white guards heals 3 HP.
+- **It gets harder** — the longer you last, the more patterns appear (17 in total) and the faster the pellets fly. There are short breathers now and then, and green pellets show up when you are hurt.
+- **Records** — your longest survival time is saved separately for each difficulty and shown under right-click → ITEM (物品) → 记录; it is still there after you quit and restart Flowey.
+- **Sound** — the battle sound effects (hit, heal, heart turns blue, heart breaks) and the game-over music follow SAVE (存档点) → 静音 (mute) and 音量 (volume); turning mute on stops music that is playing right away. The small "blip / click" sounds in the battle menu follow the 界面音效 (UI sounds) switch.
+- **Flowey during a battle** — he is busy watching you dodge: he ignores clicks, dragging and right-clicks, and stops his random chatter. He does talk during the battle (start, getting hit, surviving 1 / 5 / 10 minutes, being defeated, a new record); the lines are in `dialogues_battle.json`, which you can edit. The battle window closes by itself when you hide, lock or quit Flowey.
+
+### What's new in 3.5.0
+
+- **New "战斗" (Battle) — an endless dodging mode** — 17 patterns, two kinds of healing pellets (the one that drops from the top heals 2, the one with guards heals 3), three difficulty levels (level 1 / 2 / 3), a best-time record, battle sound effects and game-over music, and lines Flowey says during the battle. See [Battle (dodge the pellets)](#battle-dodge-the-pellets)
+- **The stats panel now shows battle records** — one row per difficulty
+- **Privacy notes updated** — [Network & privacy](#network--privacy) now spells out how API chat works
 
 ### What's new in 3.4.1
 
@@ -286,7 +333,8 @@ The exe is built with PyInstaller and is not code-signed, so a few antivirus pro
 - There are three kinds of network access:
   - **Update check** — periodically reads one public `version.json` file from this repository. Nothing is sent besides the app version in the request header.
   - **One-click update** — only happens after you click "Update to vX" in the tray. Flowey downloads the update package from this repository's GitHub Releases, checks its integrity against the SHA256 and size in `version.json`, and only then replaces the program files. If you don't click, nothing is downloaded or replaced.
-  - **API chat** (from 3.4.0) — only after you have configured a key, and only when you send Flowey a message or press save in the "API 设置" panel. What is sent: what you typed, Flowey's persona text (`persona.md`), the last few rounds of the conversation, the current time, how many days you have been together, plus a few reply-format instructions added by the program. It goes straight to the provider address you entered (DeepSeek by default), never through any server of the author's, and only over https.
+  - **API chat** (from 3.4.0) — only after you have configured a key, and only when you send Flowey a message or press save in the "API 设置" panel. What is sent: what you typed, Flowey's persona text (`persona.md`), the last few rounds of the conversation, the current time, how many days you have been together, plus a few reply-format instructions added by the program. It goes straight to the provider address you entered (DeepSeek by default), never through any server of the author's, and only over https. **If you don't use chat, nothing is sent.**
+- What the provider charges you and how it handles what you send are governed by that provider's pricing and privacy policy (for example DeepSeek's). The author receives no data at all.
 - Apart from these three, nothing is uploaded; what API chat sends goes only to the provider you chose.
 - Your API key is stored in `%APPDATA%\FloweyPet\api_key.txt` as plain text, not in `config.json`. Don't send that file to anyone. To remove it, click "删除钥匙" (delete key) in SAVE → API 设置.
 - Chat contents are not saved to any file; Flowey forgets them when you quit. Logs contain neither chat contents nor the key.
@@ -334,7 +382,7 @@ Output goes to `dist\FloweyPet\`. The dialogue JSON files are listed in the spec
 ### Credits & disclaimer
 
 - *Undertale* and Flowey are created by Toby Fox. This is an unofficial fan work, not affiliated with or endorsed by Toby Fox.
-- Character art and some sound effects are adapted from *Undertale* for this fan project; all rights remain with the original creator.
+- Character art, the battle screen's images and sounds (including the game-over music) and some other sound effects are adapted from *Undertale* for this fan project; all rights remain with the original creator.
 - Menu sound effects come from a free *Undertale* fan-made asset pack — thanks to all the fan creators who make things for *Undertale* out of love.Thanks to Bilibili user Shilao Zimiao for providing the select audio and save file audio.
 - Fonts:
   - [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font) by TakWolf, SIL Open Font License 1.1 (`assets/fonts/FUSION-PIXEL-LICENSE.txt`)

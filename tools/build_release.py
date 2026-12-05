@@ -22,6 +22,7 @@ REQUIRED = [
     "FloweyPet.exe",
     "dialogue.json",
     "dialogues_anticheat.json",
+    "dialogues_battle.json",
     "dialogues_chase.json",
     "dialogues_chat.json",
     "dialogues_flirt.json",
@@ -37,6 +38,9 @@ REQUIRED = [
     "assets/font/DSEG-LICENSE.txt",
     "assets/faces_manifest.json",
     "assets/sfx/menu_move.wav",
+    "assets/battle/soul/heart.png",
+    "assets/battle/pellet.png",
+    "assets/sounds/battle/hurt.wav",
 ]
 FORBIDDEN_NAMES = {"config.json", "stats.json", "migration.json", "api_key.txt"}
 

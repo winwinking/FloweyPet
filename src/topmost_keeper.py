@@ -39,7 +39,13 @@ class TopmostKeeper(QObject):
             if self._pet.is_exiting() or self._guard_active():
                 return
             pet = self._pet
-            widgets = [
+            widgets = []
+            # 战斗窗口放在最前面:这一轮最后 apply 的在最上面,所以小花本体和他的
+            # 对话框(排在后面)会盖在战斗窗口上面。
+            battle = getattr(pet, "_battle_win", None)
+            if battle is not None:
+                widgets.append((battle, battle.is_pinned))
+            widgets += [
                 (pet, pet.is_pinned_on_top),
                 (pet.pomodoro_display, pet.pomodoro_display.is_pinned),
                 (pet.dialogue_box, pet.dialogue_box.is_pinned),

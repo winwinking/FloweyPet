@@ -33,11 +33,14 @@ import flirt as flirt_dialogue
 import api_chat
 from api_chat import DEFAULT_BASE_URL, DEFAULT_MODEL
 from api_settings_panel import ApiSettingsPanel
+import battle_rules
+from battle_lines import BattleLines, to_segments
+from battle_window import BattleWindow
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
 from config import DEFAULT_PET_SIZE_TIERS, DEFAULTS as CONFIG_DEFAULTS
 from dialogue_box import DialogueBox
-from dialogue_manager import PRI_CHAT
+from dialogue_manager import PRI_CHAT, PRI_CLICK
 from error_log import log_exception
 from flirt import FlirtController
 from game_detector import GameDetector
@@ -125,6 +128,34 @@ def _chat_visible(pet):
     return box is not None and box.isVisible()
 
 
+def _battle_visible(pet):
+    """True while the battle window (战斗) is open on screen. A module-level
+    helper, not a method, like _chat_visible: a stand-in for PetWindow
+    (tests) that lacks the attribute -- or has a MagicMock auto-attribute
+    there -- simply counts as "no battle" (the isinstance check)."""
+    win = getattr(pet, "_battle_win", None)
+    return isinstance(win, BattleWindow) and win.isVisible()
+
+
+def _close_battle(pet):
+    """Closes the battle window if there is one (lock / hide / quit) -- also
+    one that was created but is not on screen yet."""
+    win = getattr(pet, "_battle_win", None)
+    if isinstance(win, BattleWindow):
+        win.close()
+
+
+# Flowey's battle lines come from dialogues_battle.json (battle_lines.py), one
+# pool per battle_rules say event. start/death/record are queued behind
+# whatever is showing; everything else (hit, soul, milestones) is dropped when
+# Flowey is already talking, so a hit streak can never pile up a queue of
+# stale lines.
+BATTLE_SAY_QUEUED = ("start", "death", "record")
+# Where on the pet the pellets come from: horizontally centred, 35% down
+# from the top (the head, not the stem).
+BATTLE_SPEAKER_Y_FRACTION = 0.35
+
+
 def _close_chat(pet):
     if _chat_visible(pet):
         pet._chat_box.close()
@@ -189,6 +220,8 @@ class PetWindow(QWidget):
         self._active_popup = None
         self._chat_box = None  # created lazily by _open_chat; there is only ever one
         self._api_panel = None  # the 「API 设置」 panel, created by _open_api_settings; only ever one open
+        self._battle_win = None  # the 战斗 window (battle_window.BattleWindow); only ever one
+        self._battle_lines = None  # battle_lines.BattleLines, loaded on the first line spoken
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
         self._chat_sent_times = []  # clock readings of requests actually sent (local rate limit)
@@ -253,7 +286,7 @@ class PetWindow(QWidget):
         self._mouse_sample_timer.start(500)
 
         self._time_of_day_timer = QTimer(self)
-        self._time_of_day_timer.timeout.connect(self.dm.check_time_of_day_triggers)
+        self._time_of_day_timer.timeout.connect(self._on_time_of_day_tick)
         self._time_of_day_timer.start(60_000)
 
         self._topmost_keeper = TopmostKeeper(
@@ -286,6 +319,7 @@ class PetWindow(QWidget):
         if on:
             _close_chat(self)  # locking closes the chat box (it would otherwise be a live input on a locked pet)
             _close_api_panel(self)
+            _close_battle(self)  # ...and the battle window
         for w in (self, self.dialogue_box, self.pomodoro_display):
             set_click_through(w, on)
         # The tooltip's "（已锁定）" suffix follows the lock. Deferred to the event
@@ -315,6 +349,9 @@ class PetWindow(QWidget):
         api_panel = getattr(self, "_api_panel", None)
         if api_panel is not None:
             api_panel.set_always_on_top(checked)
+        battle = getattr(self, "_battle_win", None)
+        if battle is not None:
+            battle.set_always_on_top(checked)
         self.arbiter.finish_feature("pin", lambda: self.dm.trigger_menu_flavor("pin_on" if checked else "pin_off"))
 
     def _resolve_start_position(self, w, h):
@@ -418,6 +455,7 @@ class PetWindow(QWidget):
             and not self.reminders.is_awaiting_response()
             and not self.flirt.is_confronting()
             and not self.game_detector.is_any_game_running()
+            and not _battle_visible(self)
         ):
             self.dm.trigger_idle_random()
         self._schedule_idle_chat()
@@ -434,8 +472,17 @@ class PetWindow(QWidget):
             and not self.reminders.is_awaiting_response()
             and not self.flirt.is_confronting()
             and not self.game_detector.is_any_game_running()
+            and not _battle_visible(self)
         ):
             self.dm.trigger_afk(level)
+
+    def _on_time_of_day_tick(self):
+        # Proactive night-owl / morning lines wait until the battle is over
+        # (they are not consumed: check_time_of_day_triggers marks them done
+        # only when it actually speaks).
+        if _battle_visible(self):
+            return
+        self.dm.check_time_of_day_triggers()
 
     def _reschedule_afk_timers(self):
         for level, t in self._afk_timers.items():
@@ -579,6 +626,8 @@ class PetWindow(QWidget):
             # escalating "被打断" reaction (see _handle_exit_interrupt).
             self._handle_exit_interrupt()
             return
+        if _battle_visible(self):
+            return  # during a battle Flowey is the one talking: no drag, no click dialogue
         if self._locked:
             # Locked: the pet's body ignores clicks for dialogue purposes --
             # no combo/boredom tracking, no interaction stats. But a click
@@ -797,6 +846,8 @@ class PetWindow(QWidget):
         if self._pending_quit:
             dialogue_log.log_event("退出锁定：右键菜单请求已拦截")
             return
+        if _battle_visible(self):
+            return  # no right-click menu while a battle is on
         self._close_active_popup()
         # Deferred to the next event-loop tick: showing a Qt.Popup
         # synchronously inside the mouse event that spawned it can make the
@@ -900,6 +951,7 @@ class PetWindow(QWidget):
         if self.isVisible():
             _close_chat(self)
             _close_api_panel(self)
+            _close_battle(self)
             self._hide_with_flavor()
         else:
             self._start_emerge(lambda: self.arbiter.finish_feature("hide", lambda: self.dm.trigger_menu_flavor("show")))
@@ -1241,6 +1293,8 @@ class PetWindow(QWidget):
             self._position_chat_box()
         if self.pomodoro_display.isVisible():
             self._position_pomodoro_display()
+        if _battle_visible(self):
+            self._position_battle_window()  # the pet's size changed: re-place the window and re-aim
 
         self.config["pet_scale"] = scale
         self.save_config(self.config)
@@ -1583,9 +1637,141 @@ class PetWindow(QWidget):
 
     @_guarded_menu_action("战斗")
     def _on_fight_clicked(self):
-        # Placeholder: one line from dialogue.json's "fight" pool.
+        self._open_battle()
+
+    # --------------------------------------------------------------- battle
+    def is_battling(self):
+        """True while the battle window is open on screen (the one event-loop
+        turn between the click and the actual show does not count yet).
+        Public hook, like is_exiting()."""
+        return _battle_visible(self)
+
+    def _open_battle(self):
+        """主菜单 -> 战斗. One window for the whole session: already open just
+        means "bring it to the front", never a second one. Not while the pet
+        is leaving, hidden or locked (click-through)."""
+        self._close_active_popup()
+        if self._pending_quit or self._locked or not self.isVisible():
+            return
         self.stats.record_interaction()
-        self.arbiter.finish_feature("fight", lambda: self.dm.trigger_menu_flavor("fight"))
+        win = self._battle_win
+        if win is None:
+            scale = self.config.get("battle_scale", 2)  # physical-pixel multiple, see battle_window
+            if scale not in (1, 2, 3):
+                scale = 2
+            difficulty = self.config.get("battle_difficulty", "normal")  # 记住上次选的难度
+            if not (isinstance(difficulty, str) and difficulty in battle_rules.DIFF):
+                difficulty = "normal"
+            best = self.stats.battle_best()  # 三档历史最高(存在 stats.json 里)
+            win = BattleWindow(
+                difficulty=difficulty, best=best if isinstance(best, dict) else {},
+                always_on_top=self._always_on_top, scale=scale, attached=True,
+                sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
+                ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,  # same blips as the right-click menu
+            )
+            win.run_finished.connect(self._on_battle_run_finished)
+            win.difficulty_chosen.connect(self._on_battle_difficulty_chosen)
+            win.closed.connect(self._on_battle_closed)
+            win.said.connect(self._on_battle_say)
+            self._battle_win = win
+            self._position_battle_window()
+            # Battle start counts as activity: keep the AFK timers from
+            # firing the moment the player comes back from a long game.
+            self._reschedule_afk_timers()
+            self.stats.record_activity()
+        # BattleWindow.open_and_focus defers the actual show/raise/activate to
+        # the next event-loop turn (same reason as ChatBox: the menu popup
+        # that triggered us is still closing and may hand focus back to us).
+        win.open_and_focus()
+
+    def _position_battle_window(self):
+        """Puts the battle window beside the pet and re-aims the pellet
+        source at the pet. The window never covers the pet or the dialogue
+        bubble (the bubble's spot is computed as if it were showing, so it
+        can never end up on the window either): left/right of the pet+bubble
+        first (the side with more room first), then above, then below; all
+        clamped inside the screen. If nothing is completely clear (small
+        screen, big window) it settles for not covering the pet (the bubble,
+        which is above the window in z-order, may then overlap the window),
+        and as a last resort the least-overlapping on-screen spot."""
+        from dialogue_box import GAP_ABOVE_PET
+        from undertale_ui import clamp_rect_to_screen, screen_available_rect
+
+        win = getattr(self, "_battle_win", None)
+        if win is None:
+            return
+        margin = self.config.get("bubble_screen_margin", 8)
+        gap = GAP_ABOVE_PET
+        pet_rect = QRect(self.x(), self.y(), self.width(), self.height())
+        screen = screen_available_rect(pet_rect.x(), pet_rect.y(), pet_rect.width(), pet_rect.height())
+        self._position_dialogue_box()  # puts the (possibly hidden) bubble where it would appear
+        keep = pet_rect.united(self.dialogue_box.geometry())
+        pomodoro = self.pomodoro_display
+        if pomodoro.isVisible():
+            keep = keep.united(pomodoro.geometry())
+        inner = screen.adjusted(margin, margin, -margin, -margin)
+        bw, bh = win.width(), win.height()
+        cy = max(inner.top(), min(pet_rect.center().y() - bh // 2, inner.bottom() + 1 - bh))
+        cx = max(inner.left(), min(pet_rect.center().x() - bw // 2, inner.right() + 1 - bw))
+        left = QRect(keep.left() - gap - bw, cy, bw, bh)
+        right = QRect(keep.right() + 1 + gap, cy, bw, bh)
+        above = QRect(cx, keep.top() - gap - bh, bw, bh)
+        below = QRect(cx, keep.bottom() + 1 + gap, bw, bh)
+        pet_on_right = pet_rect.center().x() > inner.center().x()
+        order = ([left, right] if pet_on_right else [right, left]) + [above, below]
+
+        chosen = next((r for r in order if inner.contains(r) and not r.intersects(keep)), None)
+        if chosen is None:
+            chosen = next((r for r in order if inner.contains(r) and not r.intersects(pet_rect)), None)
+        if chosen is None:
+            def cost(r):
+                a = r.intersected(pet_rect)
+                b = r.intersected(keep)
+                return max(0, a.width()) * max(0, a.height()) * 1000 + max(0, b.width()) * max(0, b.height())
+
+            chosen = min((clamp_rect_to_screen(r, screen, margin) for r in order), key=cost)
+        win.move(chosen.x(), chosen.y())
+        win.set_speaker_from_screen(
+            pet_rect.x() + pet_rect.width() / 2.0,
+            pet_rect.y() + pet_rect.height() * BATTLE_SPEAKER_Y_FRACTION,
+        )
+
+    def _on_battle_run_finished(self, difficulty, seconds, is_record):
+        """One battle run ended (never emitted in god mode): store the result
+        once. The window's own is_record only knows the best it was opened
+        with; stats.json is the source of truth."""
+        self.stats.record_battle_result(difficulty, seconds)
+
+    def _on_battle_difficulty_chosen(self, difficulty):
+        """A run was started with this difficulty: remember it for next time."""
+        if isinstance(difficulty, str) and difficulty in battle_rules.DIFF and self.config.get("battle_difficulty") != difficulty:
+            self.config["battle_difficulty"] = difficulty
+            self.save_config(self.config)
+
+    def _on_battle_closed(self):
+        win = self._battle_win
+        self._battle_win = None
+        if win is not None:
+            QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
+        self.audio.release_battle_sounds()  # the window's closeEvent already cut any music off
+        self._reschedule_afk_timers()
+        self.stats.record_activity()
+
+    def _on_battle_say(self, line):
+        """A say event from the battle: Flowey himself says it in the dialogue
+        bubble (placeholder text for now)."""
+        if self._pending_quit:
+            return
+        lines = getattr(self, "_battle_lines", None)
+        if not isinstance(lines, BattleLines):  # also replaces a MagicMock auto-attribute on a test stand-in
+            lines = BattleLines()
+            self._battle_lines = lines
+        entry = lines.pick(line)
+        if entry is None:
+            return  # no such pool / file missing: stay quiet, the battle goes on
+        segments = to_segments(entry)  # one segment per sentence piece, each with its own face
+        priority = PRI_CHAT if line in BATTLE_SAY_QUEUED else PRI_CLICK
+        self.dm.speak("battle_" + line, segments, priority=priority)
 
     @_guarded_menu_action("查看信息")
     def _view_info(self):
@@ -1695,6 +1881,7 @@ class PetWindow(QWidget):
             "latest_time": s.get("latest_active_time"),
             "latest_score": s.get("latest_active_score"),
             "flirt_count": s.get("flirt_count", 0),
+            "battle_best": self.stats.battle_best(),
             "flirt_roast_threshold": self.config.get("flirt", {}).get("roast_threshold_count", 20),
         }
 
@@ -1772,6 +1959,7 @@ class PetWindow(QWidget):
         self._close_active_popup()
         _close_chat(self)
         _close_api_panel(self)
+        _close_battle(self)
         self.reminders.chase.lock_for_exit()
         QTimer.singleShot(EXIT_FAILSAFE_MS, self._quit_now)
 
