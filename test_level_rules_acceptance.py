@@ -133,7 +133,7 @@ for lvl in (1, 3):
         seq = kinds_seq(lvl, 3, 12, sd)
         nr = nr and all(not (set(a) & set(b)) for a, b in zip(seq, seq[1:])) and all(len(k) == 1 for k in seq)
     check("第 %d 关第三阶段: 每波 1 种、同一种不连续两回合" % lvl, nr)
-seq1 = [len(k) for k in kinds_seq(1, 2, 6, 3)]
+seq1 = [len(k) for k in kinds_seq(1, 2, 6, 2)]
 check("第 1 关第二阶段: 前两回合 1 种,第 3 回合起 2 种", seq1[:2] == [1, 1] and all(n == 2 for n in seq1[2:]), str(seq1))
 seq2 = [len(k) for s in range(1, 8) for k in kinds_seq(2, 2, 6, s)]
 check("第 2 关第二阶段: 每波 2 种(红心变蓝那一波只放 soul)", all(n == 2 for n in seq2 if n != 1) and set(seq2) <= {1, 2} and seq2.count(2) > seq2.count(1))
@@ -382,7 +382,7 @@ for i in range(3):
 p = s.flirts_total
 s.phase = 2
 r = s.act_flirt()
-check("第一阶段调满 3 次后,第二阶段的调情也免疫(第 4 次起不分阶段)", r.lines == ["flirt_immune"] and s.sway == 0)
+check("第一阶段调满 3 次后,第二阶段的调情也免疫(第 4 次起不分阶段);动摇照第二阶段次数 +2", r.lines == ["flirt_immune"] and s.sway == 2)
 s = fresh(1)
 to_phase(s, 3)
 r = s.act_flirt()

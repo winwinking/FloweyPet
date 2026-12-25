@@ -130,6 +130,8 @@ class RoundEnd(object):
 def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
     """把 WavePlan 变成这一波的 Battle(每波一个新 Battle,hp 继承;Battle 里 say 事件一律由关卡层忽略)。"""
     director = ScriptedDirector(plan.cues, plan.duration)
+    if speakers is None:
+        speakers = [br.Speaker(D.SPEAKER_ORIGIN)]
     return br.Battle(
         "normal", rng=rng, god=god, speakers=speakers, director=director, arena_box=arena_box,
         diff={"dmg": plan.dmg}, max_hp=plan.max_hp, hp=plan.hp, speed_mult=plan.speed, count_mult=plan.count,
@@ -139,10 +141,9 @@ def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
 
 # 颗粒在场时间很长、会和下一次重叠成没法躲的一团的花样:一波里只放一次(ring 的颗粒穿过圈心之后还要往外飞很久)
 ONCE_ONLY = ("ring", "orbit")
-# 单独成一波的花样:soul(红心变蓝,和无尽模式一样不和别的花样混)。
-# (ring/orbit 其实也很难和别的花样叠着躲 -- 要走到"两排颗粒之间"的窄缝里 -- 但"第 1 关第二阶段第 3 回合起同时放 2 种"
-#  是规则,所以不把它们设成单独成波;tools/check_levels.py 会报出哪些组合机器人躲不干净,见总结。)
-EXCLUSIVE = ("soul",)
+# 随机抽花样时单独成一波的:soul(红心变蓝,和无尽模式一样不和别的花样混)、ring / orbit(要走到两排颗粒之间的
+# 窄缝里,和别的花样叠着躲不干净)。第 3 关第二阶段的固定连招不受这条限制。
+EXCLUSIVE = ("soul", "ring", "orbit")
 
 
 def layout_cues(kinds, duration):
@@ -327,23 +328,23 @@ class LevelState(object):
         return Outcome(lines=["threat_p%d" % self.phase])
 
     def act_flirt(self):
-        """调情:第一、二阶段的第 1~3 次各 慌乱+1(最多 3);第 4 次起免疫(flirt_immune,什么都不涨)。
-        第二阶段动摇:第 1 次 +2,第 2、3 次各 +1。第三阶段只有台词。第一阶段调过一次,他本关就不再主动撩,并说 flirt_counter。"""
+        """调情:第一、二阶段合计的第 1~3 次各 慌乱+1(最多 3);第 4 次起免疫(慌乱不涨、台词换 flirt_immune)。
+        免疫只管慌乱和台词:第二阶段动摇按"第二阶段自己的次数"算(第 1 次 +2,第 2、3 次各 +1,之后 0)。
+        第三阶段只有台词。第一阶段调过一次,他本关就不再主动撩,并说 flirt_counter。"""
         self._acted = True
         if self.phase == PHASE_3:
             return Outcome(lines=["flirt_p3"])
         self._flirted_now = True
         self.flirts_total += 1
+        if self.phase == PHASE_2:
+            self.flirts_p2 += 1
+            self.sway += 2 if self.flirts_p2 == 1 else (1 if self.flirts_p2 <= 3 else 0)
         if self.flirts_total >= D.FLIRT_IMMUNE_FROM:
             return Outcome(lines=["flirt_immune"])
         self.panic = min(D.PANIC_MAX, self.panic + 1)
-        if self.phase == PHASE_1:
-            if not self.flirted_p1:
-                self.flirted_p1 = True
-                self._pending_counter = True
-        else:
-            self.flirts_p2 += 1
-            self.sway += 2 if self.flirts_p2 == 1 else (1 if self.flirts_p2 <= 3 else 0)
+        if self.phase == PHASE_1 and not self.flirted_p1:
+            self.flirted_p1 = True
+            self._pending_counter = True
         return Outcome(lines=["flirt_p%d" % self.phase])
 
     def item(self):
@@ -411,7 +412,7 @@ class LevelState(object):
                 cand = [k for k in pool if k not in chosen and (k not in EXCLUSIVE or not chosen)]
             pick = rng.choice(cand)
             chosen.append(pick)
-            if pick in EXCLUSIVE:  # 这些花样那一波只放它自己(soul 和无尽模式一样不和别的花样混;ring/orbit 见下)
+            if pick in EXCLUSIVE:  # 这些花样那一波只放它自己
                 break
         return chosen
 

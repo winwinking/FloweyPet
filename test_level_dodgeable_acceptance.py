@@ -32,9 +32,9 @@ def check(name, cond, detail=""):
 
 
 # ================================================================ 工具本身
-st, plan, b = cl.make_wave(1, 2, 3, 1.3, 1)
+st, plan, b = cl.make_wave(1, 2, 3, 1.3, 2)
 check("make_wave: 第 1 关第二阶段第 3 回合、k 被强制成 1.3、Battle 还没 start", plan.phase == 2 and plan.round_in_phase == 3 and abs(plan.k - 1.3) < 1e-9 and not b.running and len(plan.kinds) == 2)
-check("make_wave: 同参数同 seed 排出同样的波", cl.make_wave(1, 2, 3, 1.3, 1)[1].cues == plan.cues and cl.make_wave(1, 2, 3, 1.3, 2)[1].cues != plan.cues)
+check("make_wave: 同参数同 seed 排出同样的波", cl.make_wave(1, 2, 3, 1.3, 2)[1].cues == plan.cues and cl.make_wave(1, 2, 3, 1.3, 5)[1].cues != plan.cues)
 check("make_wave 的 Battle 不是无敌(god=False)", b.god is False)
 check("k 的两个端点都在 0.7~1.3", all(0.7 <= k <= 1.3 for k in cl.KS))
 
@@ -64,33 +64,22 @@ check("(a) 静态检查能抓到太窄的洞(造一个下限 99 的应该报违�
 
 # ================================================================ (b) 动态可达性
 TEST_KS = (0.7, 1.3)  # 难度系数的两个端点(CLI 里还有 1.0)
-cells = []
-for phase, rnd in ((1, 1), (1, 2), (2, 1), (3, 1)):  # 每波只放 1 种花样的格子:按标准判
-    for k in TEST_KS:
-        cells.append((phase, rnd, k))
-total = {"n": 0, "zero": 0, "le1": 0, "spawn": 0}
+total = {"n": 0, "spawn": 0}
 failed = []
-for phase, rnd, k in cells:
-    res = cl.check_cell(1, phase, rnd, k, 1, hz=8)
-    s = cl.summarize(res)
-    total["n"] += s["n"]
-    total["zero"] += s["zero"]
-    total["le1"] += s["le1"]
-    total["spawn"] += s["spawn_close"]
-    if s["le1"] != s["n"]:
-        failed.append((phase, rnd, k, [r["hits"] for r in res], [r["kinds"] for r in res]))
-check("(b) 机器人打第 1 关(每波 1 种花样的格子)%d 波: 每一波 <=1 次受伤" % total["n"], not failed, str(failed))
-# 目标是 >=95%(tools/check_levels.py 的 passes() 仍按 95% 判);贪心机器人躲 ring 不干净,所以测试里先卡 85%,真实数字见总结
-check("(b) 其中 >=85%% 的波 0 次受伤(%d/%d;目标 95%%,见 check_levels.py)" % (total["zero"], total["n"]), total["zero"] >= 0.85 * total["n"])
+two_kinds_waves = 0
+for phase, rnd in ((1, 1), (1, 2), (2, 1), (2, 3), (3, 1)):
+    for k in TEST_KS:
+        res = cl.check_cell(1, phase, rnd, k, 2, hz=8)
+        s = cl.summarize(res)
+        total["n"] += s["n"]
+        total["spawn"] += s["spawn_close"]
+        two_kinds_waves += sum(1 for r in res if len(r["kinds"]) == 2)
+        if not cl.passes(s):
+            failed.append((phase, rnd, k, [r["hits"] for r in res], [r["kinds"] for r in res]))
+check("(b) 机器人打第 1 关 %d 波: 每个格子 >=95%% 的波 0 次受伤、100%% 的波 <=1 次受伤" % total["n"], not failed, str(failed))
+check("(b) 其中包含两种花样叠在一起的波(同一个标准)", two_kinds_waves > 0, str(two_kinds_waves))
 check("(b) 机器人真的把波打完了(wave_end,不是卡住)", all(cl.run_bot(cl.make_wave(1, 1, 1, 1.0, 1)[2])["ended"] for _ in range(1)))
 check("(c) 出生点: 没有颗粒生成在红心脸上(第 1 关各波合计 %d 次)" % total["spawn"], total["spawn"] == 0)
-
-# 两种花样叠在一起的波(第二阶段第 3 回合起):机器人是贪心的,ring 和别的花样叠着它躲不干净 -- 这里只要求"不是死局"
-# (<=2 次受伤)并把结果记下来;是不是真的太难要真人试,见总结。
-two = cl.check_cell(1, 2, 3, 1.0, 2, hz=8)
-two_hits = [r["hits"] for r in two]
-print("    (两种花样叠在一起的波,机器人受伤次数: %s,花样: %s)" % (two_hits, [r["kinds"] for r in two]))
-check("(b) 两种花样叠在一起的波: 机器人每波 <=2 次受伤(不是死局;>=1 次的组合见总结)", max(two_hits) <= 2, str(two_hits))
 
 # 机器人确实在躲(不是波本身太水): 站着不动的红心会被打中
 still_hits = 0

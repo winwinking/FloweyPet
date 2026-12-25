@@ -722,7 +722,7 @@ class LevelWindow(QWidget):
         else:
             self.unsetCursor()
 
-    _speaker_origin = (160.0, 96.0)
+    _speaker_origin = D.SPEAKER_ORIGIN
 
     def _advance_wave(self, dt):
         b = self._battle

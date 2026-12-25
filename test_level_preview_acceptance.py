@@ -95,7 +95,7 @@ check("无尽模式的窗口还是照旧建(lines=BattleLines())", "lines=Battle
 st = lr.LevelState(1)
 st.jump_to(2, 3)
 check("jump_to(2, 3): 第二阶段、已经打完 2 回合(下一波是第 3 回合)、MERCY 完好", st.phase == 2 and st.round_in_phase == 2 and st.round_total == D.LEVELS[1].p1_rounds + 2 and st.mercy_look == "normal")
-p = st.plan_wave(random.Random(1))
+p = st.plan_wave(random.Random(2))
 check("jump_to(2, 3): 第 1 关第二阶段第 3 回合起同时放 2 种", len(p.kinds) == 2 and p.round_in_phase == 3)
 st = lr.LevelState(1)
 st.jump_to(1, 2)

@@ -5,15 +5,13 @@
   python tools/check_levels.py --level 2 --seeds 10
   python tools/check_levels.py --all --seeds 8 # 三关全测(慢,手动跑)
 
-三层检查(第 3 轮再加第 4 层:第 3 关第二阶段固定连招逐时刻最小净空)。
-已知局限:机器人是贪心的(只往前看 1.2 秒),ring/orbit 要提前走到"两排颗粒之间"的窄缝里,
-ring 和别的花样叠在一起时它躲不干净,这时是机器人弱还是真的太难,要真人试。:
- (a) 静态几何:不依赖红心位置的花样(wall 的洞、ring 的缺口、shrink 缩到的最小框……)用 Battle 的几何参数算最小净空,
+三层检查(第 4 层 = 第 3 关第二阶段固定连招,见下):
+ (a) 静态几何: 不依赖红心位置的花样(wall 的洞、ring 的缺口、shrink 缩到的最小框……)用 Battle 的几何参数算最小净空,
      低于下限就报。
- (b) 动态可达性:"规划机器人"在真实 Battle 里打:每 1/hz 秒对 9 个动作(8 方向 + 站着;蓝心时再加跳)各自
-     copy.deepcopy(battle) 往前滚一小段(rng 一并拷贝,所以会瞄准红心的花样也被正确模拟),选"不被打中 /
-     离颗粒最远"的动作。机器人只用键盘速度(KEY_SPEED=140,比鼠标的 210 保守),并且有 0.15 秒反应延迟
-     (滚的时候前 0.15 秒还在做上一个动作)。通过标准:N 个 seed 里 >=95% 的波 0 次受伤,100% 的波 <=1 次受伤。
+ (b) 动态可达性: "规划机器人"在真实 Battle 里打:每 1/hz 秒把当前这一波复制一份往后推 horizon 秒(rng 一并拷贝,
+     所以会瞄准红心的花样也被模拟),在上面对红心做束搜索,走最优路线的第一步。机器人只用键盘速度
+     (KEY_SPEED=140,比鼠标的 210 保守),新决定的动作 0.15 秒后才生效(反应延迟)。
+     通过标准: N 个 seed 里 >=95% 的波 0 次受伤,100% 的波 <=1 次受伤。
  (c) 出生点:颗粒生成那一瞬间离红心太近(< 命中半径 + 12)的次数;第 1 关第一阶段 aimed 的偏移是否真的打不中站着不动的红心。
 """
 import argparse
@@ -82,68 +80,165 @@ def static_report(plan, box=D.ARENA_BOX):
 
 
 # ------------------------------------------------------------------ (b) 规划机器人
+# 做法:每 1/hz 秒 (1) 把当前这一波复制一份,红心停在原地往后推 horizon 秒,记下每一帧颗粒在哪(rng 一起复制,
+# 所以还没出现的颗粒也在里面;会瞄红心的花样按红心现在的位置算,下一次决策再修正);
+# (2) 在这份"未来"上对红心做束搜索:每一步 8 方向 + 站着(蓝心时 左/停/右 x 跳不跳),按
+# (被打中次数, 贴得太近的累计量, 离框中心距离) 排序,同一小格只留最好的一个;
+# (3) 取最优路线的第一步。新决定的动作 0.15 秒后才生效(反应延迟),这之前红心照旧执行已经排上的动作。
+HIT_PAD = 0.6  # 搜索里把颗粒当得稍大一点(逻辑像素),抵消帧间离散
+NEAR = 9.0  # 净空小于它就记"贴得太近"
+BEAM = 32
+CELL = 4.0  # 同一格里只留一个状态
+FINE_STEPS = 6  # 前这么多步按决策步长,之后步长翻倍(远处不用那么细)
+HASH = 24.0  # 颗粒空间哈希的格子
+FRAME = 1.0 / 30.0  # 预测用的帧长
+_DIAG = 1.0 / math.sqrt(2.0)
+
+
 def _set_inp(b, kx, ky):
     b.inp.left, b.inp.right, b.inp.up, b.inp.down = kx < 0, kx > 0, ky < 0, ky > 0
 
 
-def _min_clearance(b):
-    sx, sy = b.soul.x, b.soul.y
-    best = 1e9
-    for p in b.pellets:
-        if p.wait is not None or p.color == "green":
-            continue
-        d = math.hypot(p.x - sx, p.y - sy) - (br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE * p.size)
-        if d < best:
-            best = d
-    return best
-
-
-def _rollout(b, cur, cand, jump, horizon, step_dt):
+def _forecast(b, frames):
+    """从 b 现在起每 FRAME 秒一帧,返回 [(框, {格子: [(x, y, 判定半径, 颜色)]})]。"""
     c = copy.deepcopy(b)
-    h0 = c.hit_count
-    t = 0.0
-    worst = 1e9
-    first = True
-    while t < horizon - 1e-9 and c.running:
-        kx, ky = cur if t < REACTION_S else cand
-        _set_inp(c, kx, ky)
-        if jump and first and t >= REACTION_S - 1e-9:
-            c.press_jump()
-            first = False
-        c.step(step_dt)
-        worst = min(worst, _min_clearance(c))
-        t += step_dt
-    return c.hit_count - h0, -worst, abs(c.soul.x - 160.0) * 0.001 + abs(c.soul.y - 110.0) * 0.001
+    c.god = True  # 只看颗粒怎么走
+    c.inp.clear()
+    c.soul.tx, c.soul.ty = c.soul.x, c.soul.y
+    out = []
+    for _ in range(frames):
+        c.step(FRAME)
+        box = c.arena.rect()
+        grid = {}
+        bx, by, bw, bh = box
+        for p in c.pellets:
+            if p.wait is not None or p.color == "green" or not (bx < p.x < bx + bw and by < p.y < by + bh):
+                continue
+            r = br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE * p.size
+            key = (int(p.x // HASH), int(p.y // HASH))
+            item = (p.x, p.y, r, p.color)
+            for i in (-1, 0, 1):  # 登记到周围 9 格,查的时候只看红心所在那一格
+                for j in (-1, 0, 1):
+                    grid.setdefault((key[0] + i, key[1] + j), []).append(item)
+        out.append((box, grid))
+    return out
 
 
-def run_bot(battle, hz=10, horizon=1.2, rollout_dt=1.0 / 20.0, limit=30.0):
+def _advance(state, action, frame, dt):
+    """红心按 action 走 dt 秒。state = (x, y, vy, ground, blue_t)。和 battle_rules.Soul.step 的键盘分支一致。"""
+    x, y, vy, ground, blue = state
+    bx, by, bw, bh = frame[0]
+    kx, ky = action
+    if blue > 0:
+        blue -= dt
+        x += kx * br.KEY_SPEED * dt
+        if ky < 0 and ground:  # 蓝心: ky=-1 表示跳
+            vy, ground = -br.JUMP_V, False
+        vy += br.GRAVITY * dt
+        y += vy * dt
+        floor = by + bh - br.HEART_HALF_H
+        if y >= floor:
+            y, vy, ground = floor, 0.0, True
+        if y <= by + br.HEART_HALF_H:
+            y, vy = by + br.HEART_HALF_H, max(0.0, vy)
+    elif kx or ky:
+        k = br.KEY_SPEED * dt * (_DIAG if kx and ky else 1.0)
+        x += kx * k
+        y += ky * k
+    x = min(max(x, bx + br.HEART_HALF_W), bx + bw - br.HEART_HALF_W)
+    y = min(max(y, by + br.HEART_HALF_H), by + bh - br.HEART_HALF_H)
+    return (x, y, vy, ground, blue)
+
+
+def _touch(x, y, moving, frame):
+    """这一帧在 (x, y):返回 (会不会被打中, 贴得多近的量)。"""
+    hit = False
+    near = 0.0
+    for px, py, r, color in frame[1].get((int(x // HASH), int(y // HASH)), ()):
+        dx = px - x
+        dy = py - y
+        lim = r + NEAR
+        if dx >= lim or dx <= -lim or dy >= lim or dy <= -lim:
+            continue
+        if (color == "blue" and not moving) or (color == "orange" and moving):
+            continue
+        d = math.sqrt(dx * dx + dy * dy) - r
+        if d < HIT_PAD:
+            hit = True
+        elif d < NEAR:
+            near += NEAR - d
+    return hit, near
+
+
+def _walk(state, action, frames, f0, n):
+    """按 action 走 n 帧(从第 f0 帧起)。返回 (新状态, 这几帧里被打中没有, 贴近量)。"""
+    hit = False
+    near = 0.0
+    for i in range(f0, min(f0 + n, len(frames))):
+        nxt = _advance(state, action, frames[i], FRAME)
+        moving = math.hypot(nxt[0] - state[0], nxt[1] - state[1]) / FRAME > br.MOVING_SPEED
+        state = nxt
+        h, m = _touch(state[0], state[1], moving, frames[i])
+        hit = hit or h
+        near += m
+    return state, hit, near
+
+
+def _plan(b, queued, step_frames, delay_frames, horizon):
+    """queued: 反应延迟里已经排上的动作(每帧一个,长 delay_frames)。返回下一步的动作。"""
+    frames = _forecast(b, delay_frames + int(round(horizon / FRAME)))
+    s = b.soul
+    state = (s.x, s.y, s.vy, s.ground, s.blue_t)
+    for i, a in enumerate(queued):
+        state, _, _ = _walk(state, a, frames, i, 1)
+    cx, cy = 160.0, b.arena.y + b.arena.h / 2.0
+    # 捷径:站着不动、整个视野里都没有东西靠近,而且离中心不远 -> 就站着
+    if state[4] <= 0 and math.hypot(state[0] - cx, state[1] - cy) < 30.0:
+        _, hit, near = _walk(state, (0, 0), frames, delay_frames, len(frames))
+        if not hit and near == 0.0:
+            return (0, 0)
+    beam = [(0, 0.0, 0.0, state, None)]  # (打中次数, 贴近量, 离中心, 状态, 第一步动作)
+    f = delay_frames
+    depth = 0
+    while f < len(frames):
+        n = step_frames if depth < FINE_STEPS else step_frames * 2
+        depth += 1
+        best = {}
+        for hits, near, _, st, first in beam:
+            acts = [(k, j) for k in (-1, 0, 1) for j in (0, -1)] if st[4] > 0 else ACTIONS
+            for a in acts:
+                nxt, h, m = _walk(st, a, frames, f, n)
+                item = (hits + (1 if h else 0), near + m, math.hypot(nxt[0] - cx, nxt[1] - cy), nxt, first or a)
+                key = (int(nxt[0] // CELL), int(nxt[1] // CELL), int(nxt[2] // 40), first is None and a)
+                old = best.get(key)
+                if old is None or item[:3] < old[:3]:
+                    best[key] = item
+        beam = sorted(best.values(), key=lambda t: (t[0], t[1] + t[2] * 0.02))[:BEAM]
+        f += n
+    return beam[0][4] if beam and beam[0][4] is not None else (0, 0)
+
+
+def run_bot(battle, hz=10, horizon=1.5, limit=30.0):
     """让规划机器人打一整波(直到 wave_end / 死亡)。返回 dict(hits, spawn_close, el, ended)。"""
     b = battle
     b.start()
-    cur = (0, 0)
-    interval = 1.0 / hz
-    since = interval  # 一开始就决策
+    step_frames = max(1, int(round(1.0 / hz / FRAME)))
+    delay_frames = int(math.ceil(REACTION_S / FRAME - 1e-9))
+    queued = [(0, 0)] * delay_frames  # 接下来 delay_frames 帧要执行的动作
     spawn_close = 0
     seen_spawn = 0
     ended = False
-    dt = 1.0 / 60.0
+    tick = 0
     while b.running and b.el < limit:
-        if since >= interval:
-            since = 0.0
-            cands = [(a, False) for a in ACTIONS]
-            if b.soul.blue_t > 0 and b.soul.ground:
-                cands += [(a, True) for a in ((0, 0), (-1, 0), (1, 0))]
-            best = None
-            for a, jump in cands:
-                score = _rollout(b, cur, a, jump, horizon, rollout_dt)
-                if best is None or score < best[0]:
-                    best = (score, a, jump)
-            cur = best[1]
-            if best[2]:
-                b.press_jump()
-        _set_inp(b, *cur)
-        evs = b.step(dt)
-        since += dt
+        if tick % step_frames == 0:
+            a = _plan(b, queued, step_frames, delay_frames, horizon)
+            queued += [a] * step_frames
+        a = queued.pop(0)
+        tick += 1
+        _set_inp(b, a[0], 0 if b.soul.blue_t > 0 else a[1])
+        if b.soul.blue_t > 0 and a[1] < 0:
+            b.press_jump()
+        evs = b.step(FRAME)
         # (c) 出生点
         if b.spawn_count != seen_spawn:
             seen_spawn = b.spawn_count
@@ -173,7 +268,7 @@ def static_soul_hits(level, phase, round_no, seed, points):
 
 
 # ------------------------------------------------------------------ 批量
-def check_cell(level, phase, round_no, k, seeds, hz=10, horizon=1.2):
+def check_cell(level, phase, round_no, k, seeds, hz=10, horizon=1.5):
     res = []
     for sd in range(1, seeds + 1):
         st, plan, b = make_wave(level, phase, round_no, k, sd)
@@ -202,7 +297,7 @@ def main(argv=None):
     ap.add_argument("--all", action="store_true", help="三关全测")
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--hz", type=float, default=10.0)
-    ap.add_argument("--horizon", type=float, default=1.2, help="机器人每次决策往前滚多少秒(ring 这种要提前很久走位的花样需要 >=1.2)")
+    ap.add_argument("--horizon", type=float, default=1.5, help="机器人每次决策往前看多少秒(ring 这种要提前很久走位)")
     args = ap.parse_args(argv)
     levels = (1, 2, 3) if args.all else (args.level,)
     bad = 0
@@ -211,7 +306,10 @@ def main(argv=None):
     for lvl in levels:
         spec = D.LEVELS[lvl]
         for phase in (1, 2, 3):
-            rounds = [1] if phase != 2 else [1, 3]
+            if phase == 1:
+                rounds = list(range(1, spec.p1_rounds + 1))  # 第一阶段每个回合都是固定花样,逐个查
+            else:
+                rounds = [1] if phase == 3 else [1, 3]
             for rnd in rounds:
                 for k in KS:
                     res = check_cell(lvl, phase, rnd, k, args.seeds, args.hz, args.horizon)

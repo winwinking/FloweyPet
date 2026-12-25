@@ -65,6 +65,9 @@ FLOWEY_FLIRT_CHANCE = 0.5
 
 # 弹幕框的位置(B2 方案 A):弹幕框上移,下面留给 HP 行和按钮
 ARENA_BOX = (62, 24, 196, 172)
+# 发射点(fan / drift 从这里出):框顶正上方,和无尽模式"发射点在框顶上方"同理。
+# Speaker 默认的 (160, 96) 在上移后的框里面,颗粒会从框中间冒出来。
+SPEAKER_ORIGIN = (160, 8)
 
 # FIGHT
 BAR_SECONDS = 1.2  # 光标走完整条的时间

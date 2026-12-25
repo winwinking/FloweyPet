@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""第 3 轮修复项的验收(规则层部分):发射点在框顶上方、调情免疫只管慌乱和台词、ring/orbit 单独成波。
+
+Run:  python test_level_fixes_acceptance.py
+"""
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+import battle_rules as br  # noqa: E402
+import level_data as D  # noqa: E402
+import level_rules as lr  # noqa: E402
+
+FAILURES = []
+
+
+def check(name, cond, detail=""):
+    print(f"[{'PASS' if cond else 'FAIL'}] {name}" + (f"  -- {detail}" if detail and not cond else ""))
+    if not cond:
+        FAILURES.append((name, detail))
+
+
+def inside(pt, box):
+    x, y, w, h = box
+    return x <= pt[0] <= x + w and y <= pt[1] <= y + h
+
+
+# ================================================================ 发射点
+ox, oy = D.SPEAKER_ORIGIN
+check("SPEAKER_ORIGIN = (160, 8),在弹幕框顶上方", D.SPEAKER_ORIGIN == (160, 8) and oy < D.ARENA_BOX[1])
+bad = []
+for level in (1, 2, 3):
+    for phase in (1, 2, 3):
+        for rnd in (1, 3):
+            for sd in range(1, 8):
+                st = lr.LevelState(level, seed=sd)
+                st.jump_to(phase, rnd)
+                plan = st.plan_wave(random.Random(sd))
+                b = lr.make_battle(plan, random.Random(sd))
+                for sp in b.speakers:
+                    if inside(sp.origin, D.ARENA_BOX):
+                        bad.append((level, phase, rnd, sd, sp.origin))
+check("关卡模式任何一波的发射点都不在弹幕框内", not bad, str(bad[:3]))
+b = lr.make_battle(plan, random.Random(1), speakers=[br.Speaker((5, 6))])
+check("make_battle 仍然认调用方给的 speakers", b.speakers[0].origin == (5.0, 6.0))
+
+# ================================================================ 调情
+def p2():
+    st = lr.LevelState(1, seed=1)
+    st.jump_to(2)
+    return st
+
+
+s = p2()
+got = []
+for _ in range(5):
+    before = s.sway
+    r = s.act_flirt()
+    got.append((s.sway - before, s.panic, r.lines[0]))
+check("第二阶段连调 5 次: 动摇 +2 +1 +1 0 0;慌乱 1 2 3 后不涨;第 4 次起 flirt_immune",
+      got == [(2, 1, "flirt_p2"), (1, 2, "flirt_p2"), (1, 3, "flirt_p2"), (0, 3, "flirt_immune"), (0, 3, "flirt_immune")], str(got))
+
+s = lr.LevelState(1, seed=1)
+for _ in range(3):
+    s.act_flirt()
+s.jump_to(2)
+s.panic = 0
+got = []
+for _ in range(4):
+    before = s.sway
+    r = s.act_flirt()
+    got.append((s.sway - before, s.panic, r.lines[0]))
+check("第一阶段调满 3 次后: 第二阶段免疫(慌乱不涨、flirt_immune),但前 3 次照样涨动摇 +2 +1 +1",
+      got == [(2, 0, "flirt_immune"), (1, 0, "flirt_immune"), (1, 0, "flirt_immune"), (0, 0, "flirt_immune")], str(got))
+
+# ================================================================ ring / orbit 单独成波
+check("EXCLUSIVE 含 soul / ring / orbit,ONCE_ONLY 保留 ring / orbit",
+      {"soul", "ring", "orbit"} <= set(lr.EXCLUSIVE) and set(lr.ONCE_ONLY) == {"ring", "orbit"})
+mixed = []
+solo = set()
+for level in (1, 2, 3):
+    for rnd in range(1, 10):
+        for sd in range(1, 40):
+            st = lr.LevelState(level, seed=sd)
+            st.jump_to(2, rnd)
+            kinds = st._choose_kinds(random.Random(sd), st.spec.p2_duration)
+            for k in ("ring", "orbit", "soul"):
+                if k in kinds:
+                    solo.add(k)
+                    if len(kinds) != 1:
+                        mixed.append((level, rnd, sd, kinds))
+check("随机抽花样时 ring / orbit / soul 只单独成一波(而且抽得到)", not mixed and solo == {"ring", "orbit", "soul"}, str(mixed[:3]))
+
+print()
+if FAILURES:
+    print(f"共 {len(FAILURES)} 项失败")
+    sys.exit(1)
+print("第 3 轮修复项(规则层)用例全部通过")
+sys.exit(0)
