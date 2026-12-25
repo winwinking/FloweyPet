@@ -3,8 +3,10 @@
 
 Run:  python test_level_fixes_acceptance.py
 """
+import os
 import random
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
@@ -92,6 +94,36 @@ for level in (1, 2, 3):
                     if len(kinds) != 1:
                         mixed.append((level, rnd, sd, kinds))
 check("随机抽花样时 ring / orbit / soul 只单独成一波(而且抽得到)", not mixed and solo == {"ring", "orbit", "soul"}, str(mixed[:3]))
+
+# ================================================================ 窗口:said_line / 兜底 / 关窗后的台词池不在窗口里播
+os.environ["FLOWEYPET_DATA_DIR"] = str(Path(tempfile.mkdtemp(prefix="floweypet_levelfix_")) / "data")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PyQt6.QtWidgets import QApplication  # noqa: E402
+
+app = QApplication(sys.argv)
+
+import level_lines  # noqa: E402
+import level_window as lw  # noqa: E402
+
+level_lines.log_message = lambda *a, **k: None
+POOLS = {
+    "open_first_lv1": [{"text": ["第一段", "第二段比较长一些"], "face": ["smile", ["evil", "grin"]]}],
+    "hit": [{"text": "打中啦", "face": "evil"}],
+}
+win = lw.LevelWindow(attached=True, god=True, seed=1, lines=level_lines.LevelLines(pools=POOLS))
+got = []
+win.said_line.connect(lambda t, f, p: got.append((t, f, p)))
+win.start()
+check("said_line: 多段台词先只发第一段(带文字和表情)", got == [("第一段", "smile", "open_first_lv1")], str(got))
+win.say_finished()
+check("said_line: 说完才发第二段;表情列表原样交出去", got[1:] == [("第二段比较长一些", ["evil", "grin"], "open_first_lv1")], str(got))
+check("兜底时间 = say_seconds(text) + 3", abs(win._say_failsafe - (lw.say_seconds("第二段比较长一些") + 3.0)) < 1e-9)
+win.say_finished()
+got.clear()
+win._say_now("hit")
+check("弹幕中途的 hit 也走 said_line,不进入等待", got == [("打中啦", "evil", "hit")] and win._wait != "say", str(got))
+check("窗口没有旧的 said 信号", not hasattr(win, "said"))
+win.close()
 
 print()
 if FAILURES:

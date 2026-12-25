@@ -11,7 +11,8 @@ D.ARENA_BOX = (62,24,196,172),下面留给 HP 行和按钮。叙述阶段框变�
 
 本轮只有预览模式(attached=False):桌面小花的演出(抖、闪白、钻土)用窗口下方的"小花占位框 + 气泡"
 代替,小花说话画在窗口内的气泡里,按"字数 x 38ms + 1100ms"自己计时。attached=True 时小花的台词只通过
-said 信号交出去,由调用方说完之后调 say_finished()(接口先留好,第 3 轮接 dm)。
+said_line 信号一段一段交出去(带具体文字和表情),由调用方说完之后调 say_finished()。
+after_win / after_death / after_bored / after_quit / unlock_next 是关窗以后桌面小花说的话,这里一律不播。
 本模块不知道 PetWindow、AudioManager、stats、config。
 """
 import math
@@ -84,7 +85,7 @@ FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
 }
 SAY_MS_PER_CHAR = 0.038  # 小花的话在气泡里停多久 = 字数 x 38ms + 1100ms
 SAY_BASE_S = 1.1
-SAY_FAILSAFE_S = 6.0  # attached 模式等 say_finished() 的兜底
+SAY_FAILSAFE_EXTRA_S = 3.0  # attached 模式等 say_finished() 的兜底 = say_seconds(文字) + 这个
 MORPH_EPS = 0.6  # 框变形到离目标这么近就直接吸附
 
 KEY_UP = (Qt.Key.Key_Up, Qt.Key.Key_W)
@@ -103,7 +104,7 @@ def say_seconds(text):
 
 class LevelWindow(QWidget):
     closed = pyqtSignal()
-    said = pyqtSignal(str)  # attached 模式:小花要说的台词池名
+    said_line = pyqtSignal(str, object, str)  # attached 模式:小花要说的一段 (文字, 表情(或表情列表), 台词池名)
     choice_made = pyqtSignal(str)  # 玩家在菜单里选了哪个按钮 fight/act/item/mercy
     fx = pyqtSignal(str, object)  # 演出指令(预览里用占位框演,第 3 轮 PetFx 接这个)
     run_event = pyqtSignal(str, object)  # 流程事件:"death" / "clear" / "bored" / "retry" ...
@@ -418,11 +419,10 @@ class LevelWindow(QWidget):
         """台词池 -> 步骤:text 以 * 开头的段落是叙述,其它是小花说的话。缺池/空池 = 空(安静跳过)。"""
         steps = []
         for seg in self._lines.segments(pool):
-            face = seg["face"][0] if isinstance(seg["face"], list) else seg["face"]
             if is_narration(seg["text"]):
                 steps.append(("narr", seg["text"]))
             else:
-                steps.append(("say", seg["text"], face, pool))
+                steps.append(("say", seg["text"], seg["face"], pool))
         return steps
 
     def _outcome_steps(self, outcome):
@@ -477,19 +477,19 @@ class LevelWindow(QWidget):
             then()
 
     def _speak(self, text, face, pool):
-        self._flowey_face = face
+        self._flowey_face = face[0] if isinstance(face, list) else face
         if self._attached:
             self._bubble = None
             self._wait = "say"
-            self._say_failsafe = SAY_FAILSAFE_S
-            self.said.emit(pool)
+            self._say_failsafe = say_seconds(text) + SAY_FAILSAFE_EXTRA_S
+            self.said_line.emit(text, face, pool)
         else:
             t = say_seconds(text)
             self._bubble = [text, t]
             self._wait = ("timer", t)
 
     def say_finished(self):
-        """attached 模式:小花把这句说完了(第 3 轮由 PetWindow 在 dm 说完时调)。"""
+        """attached 模式:小花把这句说完了(PetWindow 在气泡说完时调)。"""
         if self._wait == "say":
             self._wait = None
             self._step_next()
@@ -753,12 +753,12 @@ class LevelWindow(QWidget):
         # Battle 自己发的 say 事件(start/hit/death...)一律忽略:关卡台词只由关卡层决定
 
     def _say_now(self, pool):
-        """弹幕进行中插一句小花的话(不经过脚本、不等它说完):预览里进气泡,attached 时发 said。"""
+        """弹幕进行中插一句小花的话(不经过脚本、不等它说完):预览里进气泡,attached 时发 said_line。"""
         for seg in self._lines.segments(pool):
             if is_narration(seg["text"]):
                 continue
             if self._attached:
-                self.said.emit(pool)
+                self.said_line.emit(seg["text"], seg["face"], pool)
             else:
                 self._bubble = [seg["text"], say_seconds(seg["text"])]
             return
@@ -880,17 +880,14 @@ class LevelWindow(QWidget):
     def _enter_bored(self):
         """第 8 刀:腻了结局。不算赢、不解锁、不算死亡,结束画面只有"退出"。"""
         self._show_flowey_hp = False
-        self._show_rows("bored", MODE_END, "after_bored")
+        self._show_rows("bored", MODE_END, None)
         self.run_event.emit("bored", {"level": self.ls.level})
 
     def _enter_clear(self):
-        """通关(第三阶段点了 MERCY,饶恕台词已经播完):通关旁白 + (没到最后一关)解锁提示,然后是选项。"""
-        steps = self._pool_steps("after_win")
-        if self.ls.level < max(D.LEVELS):
-            steps += self._pool_steps("unlock_next")
+        """通关(第三阶段点了 MERCY,饶恕台词已经播完):直接给选项(通关后的话是关窗以后桌面小花说的)。"""
         self.run_event.emit("clear", {"level": self.ls.level, "deaths_run": self.ls.deaths_run,
                                       "clears": self.ls.counters.clears[self.ls.level]})
-        self._run(steps, lambda: self._show_rows("clear", MODE_END, None))
+        self._show_rows("clear", MODE_END, None)
 
     def _move_selection(self, delta):
         n = len(BUTTON_NAMES)
