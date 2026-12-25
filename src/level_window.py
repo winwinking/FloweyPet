@@ -37,6 +37,9 @@ SCALE = 2  # 关卡模式固定 2
 
 MODE_SCRIPT = "script"  # 在播一串叙述/小花的话
 MODE_MENU = "menu"  # 玩家回合:四个按钮
+MODE_BAR = "bar"  # FIGHT:攻击条
+MODE_MORPH = "morph"  # 文本框变形成弹幕框
+MODE_WAVE = "wave"  # 小花的回合:一波弹幕
 MODE_END = "end"
 
 FRAME_MS = 16
@@ -57,6 +60,15 @@ BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
 NARR_LINES = 4  # 文本框一页最多几行
+BAR_W = 562  # 攻击条(target.png)宽度,物理像素
+BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
+CURSOR_FLICKER_S = 0.08
+SLASH_FRAME_S = 0.07  # 刀光每帧
+FLOWEY_BOX = (16, 248, 50, 46)  # 预览用的小花占位框(逻辑)
+NUMBER_RISE_S = 0.9
+FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
+    "slash": 0.45, "hp_drop": 0.6, "reload": 0.5, "miss": 0.9, "dodge": 1.2, "shatter": 1.3, "heal": 0.5,
+}
 SAY_MS_PER_CHAR = 0.038  # 小花的话在气泡里停多久 = 字数 x 38ms + 1100ms
 SAY_BASE_S = 1.1
 SAY_FAILSAFE_S = 6.0  # attached 模式等 say_finished() 的兜底
@@ -69,6 +81,7 @@ KEY_RIGHT = (Qt.Key.Key_Right, Qt.Key.Key_D)
 KEY_OK = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Z)
 KEY_CANCEL = (Qt.Key.Key_X, Qt.Key.Key_Backspace)
 KEY_PAUSE = (Qt.Key.Key_P, Qt.Key.Key_Escape)
+KEYS_MOVE = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT
 
 
 def say_seconds(text):
@@ -136,9 +149,21 @@ class LevelWindow(QWidget):
         self._wait = None  # None | "ok" | ("timer", 剩余秒) | "say"
         self._say_failsafe = 0.0
 
-        # 预览用的小花占位框 + 气泡
+        # 预览用的小花占位框 + 气泡 + 演出(抖/闪白/钻土/飘字/刀光/MISS/血条)
         self._bubble = None  # [text, 剩余秒]
         self._flowey_face = "neutral"
+        self._pfx = self._new_pfx()
+        self._show_flowey_hp = False
+
+        # FIGHT 攻击条
+        self._bar = None
+
+        # 一波弹幕
+        self._battle = None
+        self._plan = None
+        self._keys = set()
+        self._hit_cd = 0.0
+        self._last_wave = None  # 上一波结束时的 wave_end 数据(测试/预览看)
 
         self._apply_size(self._screen_dpr())
         self._frame = QImage(W * SCALE, H * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
@@ -211,6 +236,9 @@ class LevelWindow(QWidget):
         self._closing = True
         self._timer.stop()
         self._stop_music()
+        self._keys.clear()
+        if self._battle is not None:
+            self._battle.inp.clear()
         super().closeEvent(event)
         if event.isAccepted() and not self._closed_emitted:
             self._closed_emitted = True
@@ -271,6 +299,9 @@ class LevelWindow(QWidget):
             return
         self._paused = True
         self._paused_by_focus = by_focus
+        self._keys.clear()
+        if self._battle is not None:
+            self._battle.inp.clear()
         self.unsetCursor()
         self.update()
 
@@ -280,10 +311,75 @@ class LevelWindow(QWidget):
         self._paused = False
         self._paused_by_focus = False
         self._last = time.perf_counter()
+        self._apply_cursor()
         self.update()
 
     def _on_focus_lost(self):
         self.pause(by_focus=True)
+
+    # ------------------------------------------------------------ 预览演出(桌面小花第 3 轮才接,这里用占位框演)
+    @staticmethod
+    def _new_pfx():
+        return {"shake": 0.0, "flash": 0.0, "burrow": None, "numbers": [], "miss": 0.0, "slash": None,
+                "hp": float(D.FLOWEY_HP), "hp_anim": None, "face_t": 0.0}
+
+    def _do_fx(self, name, args):
+        """一条演出指令:对外发 fx 信号(第 3 轮 PetFx 接),同时在预览的占位框上演一遍,并放音效。"""
+        self.fx.emit(name, tuple(args))
+        pfx = self._pfx
+        if name == "slash":
+            pfx["slash"] = 0.0
+            self._sfx("slash")
+        elif name == "damage":
+            pfx["numbers"].append({"text": str(args[0]), "t": 0.0})
+            self._sfx("damage")
+        elif name == "shake":
+            pfx["shake"] = 0.5
+        elif name == "flash":
+            pfx["flash"] = 0.25
+        elif name == "hp_drop":
+            pfx["hp_anim"] = {"from": float(args[0]), "to": float(args[1]), "t": 0.0, "dur": 0.5}
+        elif name == "reload":
+            pfx["hp_anim"] = {"from": pfx["hp"], "to": float(D.FLOWEY_HP), "t": 0.0, "dur": 0.4}
+        elif name == "grin":
+            self._flowey_face = "grin"
+            pfx["face_t"] = 3.0
+        elif name == "miss":
+            pfx["miss"] = 0.9
+        elif name == "dodge":
+            pfx["burrow"] = {"t": 0.0, "dur": 1.1}
+        elif name == "heal":
+            self._sfx("heal")
+
+    def _advance_pfx(self, dt):
+        pfx = self._pfx
+        pfx["shake"] = max(0.0, pfx["shake"] - dt)
+        pfx["flash"] = max(0.0, pfx["flash"] - dt)
+        pfx["miss"] = max(0.0, pfx["miss"] - dt)
+        if pfx["face_t"] > 0:
+            pfx["face_t"] -= dt
+            if pfx["face_t"] <= 0:
+                self._flowey_face = "neutral"
+        if pfx["slash"] is not None:
+            pfx["slash"] += dt
+            if pfx["slash"] >= SLASH_FRAME_S * len(self._assets.slashes):
+                pfx["slash"] = None
+        for n in pfx["numbers"]:
+            n["t"] += dt
+        pfx["numbers"] = [n for n in pfx["numbers"] if n["t"] < NUMBER_RISE_S]
+        a = pfx["hp_anim"]
+        if a is not None:
+            a["t"] += dt
+            k = min(1.0, a["t"] / a["dur"])
+            pfx["hp"] = a["from"] + (a["to"] - a["from"]) * k
+            if k >= 1.0:
+                pfx["hp"] = a["to"]
+                pfx["hp_anim"] = None
+        b = pfx["burrow"]
+        if b is not None:
+            b["t"] += dt
+            if b["t"] >= b["dur"]:
+                pfx["burrow"] = None
 
     # ------------------------------------------------------------ 流程入口
     def start(self):
@@ -306,7 +402,13 @@ class LevelWindow(QWidget):
         return steps
 
     def _outcome_steps(self, outcome):
+        """演出先于台词:fx 指令依次演(有的要等一会儿),然后是固定旁白和台词池。"""
         steps = []
+        for f in outcome.fx:
+            steps.append(("fx",) + tuple(f))
+            wait = FX_WAIT.get(f[0], 0.0)
+            if wait:
+                steps.append(("pause", wait))
         if outcome.narr_fixed:
             steps.append(("narr", outcome.narr_fixed))
         for pool in outcome.lines:
@@ -338,7 +440,7 @@ class LevelWindow(QWidget):
                 self._wait = ("timer", float(step[1]))
                 return
             if kind == "fx":
-                self.fx.emit(step[1], step[2:])
+                self._do_fx(step[1], step[2:])
                 continue
             if kind == "call":
                 step[1]()
@@ -399,6 +501,8 @@ class LevelWindow(QWidget):
     # ------------------------------------------------------------ 玩家回合
     def _enter_menu(self):
         self.mode = MODE_MENU
+        self._apply_cursor()
+        self._show_flowey_hp = False
         self._sel = 0
         pool = self.ls.begin_turn()
         segs = self._lines.segments(pool)
@@ -420,6 +524,144 @@ class LevelWindow(QWidget):
         name = BUTTON_NAMES[i]
         self._ui("select")
         self.choice_made.emit(name)
+        handler = getattr(self, "_choose_" + name, None)
+        if handler is not None:
+            handler()
+
+    # ------------------------------------------------------------ FIGHT:攻击条
+    def _choose_fight(self):
+        out = self.ls.fight_start()
+        if out is not None:  # 第 8 刀:腻了结局
+            self._play_outcome(out, self._enter_bored)
+            return
+        self.mode = MODE_BAR
+        self._bar = {"t": 0.0, "stop": None, "flash": 0.0, "res": None}
+        self._show_flowey_hp = True
+        self._set_narr("")
+
+    def _bar_stop(self, x=None):
+        """按下确认键停刀(x=None 表示光标走出右端还没按 = MISS)。"""
+        bar = self._bar
+        if x is None:
+            x = BAR_W + 1.0
+        bar["stop"] = x
+        bar["res"] = lr.attack_damage(x, BAR_W, self.ls.rng)
+        bar["flash"] = BAR_FLASH_S
+
+    def _bar_resolve(self):
+        res = self._bar["res"]
+        damage, crit = res if res is not None else (None, False)
+        self._bar = None
+        out = self.ls.fight_resolve(damage, crit)
+        self._play_outcome(out, self._enemy_turn)
+
+    def _advance_bar(self, dt):
+        bar = self._bar
+        if bar is None:
+            return
+        if bar["stop"] is None:
+            bar["t"] += dt
+            if lr.cursor_x(bar["t"], BAR_W) > BAR_W:
+                self._bar_stop(None)
+        else:
+            bar["flash"] -= dt
+            if bar["flash"] <= 0:
+                self._bar_resolve()
+
+    # ------------------------------------------------------------ 小花的回合:一波弹幕
+    def _enemy_turn(self):
+        """出手前那句话(最多一句)-> 文本框变形成弹幕框 -> 放一波。"""
+        plan = self.ls.plan_wave(self._script_rng)
+        self._plan = plan
+        steps = self._pool_steps(plan.pre_say) if plan.pre_say else []
+        self._run(steps, lambda: self._morph_for_wave(plan))
+
+    def _morph_for_wave(self, plan):
+        self.mode = MODE_MORPH
+        self._show_flowey_hp = False
+        self.morph_to(ARENA_BOX, lambda: self._begin_wave(plan))
+
+    def _begin_wave(self, plan):
+        speaker = rules.Speaker(self._speaker_origin)
+        self._battle = lr.make_battle(plan, self._script_rng, arena_box=ARENA_BOX, speakers=[speaker], god=self._god)
+        self._battle.start()
+        self._keys.clear()
+        self._hit_cd = 0.0
+        self._wave_hits = 0
+        self.mode = MODE_WAVE
+        self._apply_cursor()
+
+    def _apply_cursor(self):
+        if self.mode == MODE_WAVE and not self._paused:
+            self.setCursor(Qt.CursorShape.BlankCursor)
+        else:
+            self.unsetCursor()
+
+    _speaker_origin = (160.0, 96.0)
+
+    def _advance_wave(self, dt):
+        b = self._battle
+        if b is None:
+            return
+        if self._hit_cd > 0:
+            self._hit_cd -= dt
+        for e in b.step(dt):
+            self._handle_wave_event(e)
+            if self._battle is None or self.mode != MODE_WAVE:
+                break
+
+    def _handle_wave_event(self, e):
+        k = e.kind
+        if k == rules.EV_HIT:
+            self._sfx("heart_crack" if e.data["fatal"] else "hurt")
+            if not e.data["fatal"] and self._hit_cd <= 0 and self.ls.rng.random() < 0.5:
+                self._hit_cd = 8.0  # 被打中 50% 概率说一句 hit,冷却 8 秒(按游戏时间)
+                self._say_now("hit")
+        elif k == rules.EV_HEAL:
+            self._sfx("heal")
+        elif k == rules.EV_SOUL_BLUE:
+            self._sfx("soul_blue_fall")
+        elif k == rules.EV_DEATH:
+            self._on_death(e.data)
+        elif k == "wave_end":
+            self._end_wave(e.data)
+        # Battle 自己发的 say 事件(start/hit/death...)一律忽略:关卡台词只由关卡层决定
+
+    def _say_now(self, pool):
+        """弹幕进行中插一句小花的话(不经过脚本、不等它说完):预览里进气泡,attached 时发 said。"""
+        for seg in self._lines.segments(pool):
+            if is_narration(seg["text"]):
+                continue
+            if self._attached:
+                self.said.emit(pool)
+            else:
+                self._bubble = [seg["text"], say_seconds(seg["text"])]
+            return
+
+    def _end_wave(self, data):
+        hits = data["hits"]
+        hp = data["hp"]
+        self._last_wave = dict(data)
+        end = self.ls.finish_wave(hits, hp)
+        arena = self._battle.arena.rect()
+        self._battle = None
+        self._keys.clear()
+        self._set_arena_rect(arena)
+        self.morph_to(TEXT_BOX)
+        self._apply_cursor()
+        steps = []
+        for pool in end.say:
+            steps += self._pool_steps(pool)
+        self._run(steps, self._enter_menu)
+
+    def _on_death(self, data):
+        """致命一击(死亡流程在后面的提交里接)。"""
+        self.run_event.emit("death", dict(data))
+
+    def _enter_bored(self):
+        """第 8 刀:腻了结局(结束画面在后面的提交里接)。"""
+        self.mode = MODE_END
+        self.run_event.emit("bored", {})
 
     def _move_selection(self, delta):
         n = len(BUTTON_NAMES)
@@ -442,13 +684,20 @@ class LevelWindow(QWidget):
             self.update()
             return
         dt = min(dt, rules.MAX_DT * 4)  # 卡住一下不要一步跳太多
+        self._advance_pfx(dt)
         self._advance_arena(dt)
+        if self.mode == MODE_WAVE:
+            self._advance_wave(dt)
+        elif self.mode == MODE_BAR:
+            self._advance_bar(dt)
         self._advance_narr(dt)
         self._advance_wait(dt)
         if self._bubble is not None:
             self._bubble[1] -= dt
             if self._bubble[1] <= 0:
                 self._bubble = None
+                if self._pfx["face_t"] <= 0:
+                    self._flowey_face = "neutral"
         self.update()
 
     def _advance_arena(self, dt):
@@ -462,6 +711,8 @@ class LevelWindow(QWidget):
                     done()
 
     def _advance_narr(self, dt):
+        if self._morphing():
+            return  # 框还在变形,字等它到位再打
         if self._narr_pages and not self._narr_complete():
             self._narr_shown = min(float(len(self._narr_pages[self._narr_page])), self._narr_shown + NARR_CPS * dt)
 
@@ -501,10 +752,23 @@ class LevelWindow(QWidget):
             event.accept()
             return
         if key in KEY_PAUSE:
-            if key == Qt.Key.Key_P:
+            if key == Qt.Key.Key_P or self.mode == MODE_WAVE:
                 self.pause()
             else:
                 self.close()
+            event.accept()
+            return
+        if self.mode == MODE_WAVE:
+            if key == Qt.Key.Key_Space:
+                self._battle.press_jump()
+            elif key in KEYS_MOVE:
+                self._keys.add(key)
+                self._sync_keys()
+            event.accept()
+            return
+        if self.mode == MODE_BAR:
+            if key in KEY_OK and self._bar is not None and self._bar["stop"] is None:
+                self._bar_stop(lr.cursor_x(self._bar["t"], BAR_W))
             event.accept()
             return
         if self.mode == MODE_MENU:
@@ -518,8 +782,28 @@ class LevelWindow(QWidget):
             self._press_ok()
         event.accept()
 
+    def keyReleaseEvent(self, event):
+        if event.isAutoRepeat():
+            event.accept()
+            return
+        self._keys.discard(event.key())
+        self._sync_keys()
+        event.accept()
+
+    def _sync_keys(self):
+        if self._battle is None:
+            return
+        inp = self._battle.inp
+        inp.up = any(k in self._keys for k in KEY_UP)
+        inp.down = any(k in self._keys for k in KEY_DOWN)
+        inp.left = any(k in self._keys for k in KEY_LEFT)
+        inp.right = any(k in self._keys for k in KEY_RIGHT)
+
     def mouseMoveEvent(self, event):
         x, y = self._to_logic(event.position())
+        if self.mode == MODE_WAVE and not self._paused and self._battle is not None:
+            self._battle.point_to(x, y)
+            return
         hover = self._close_rect().contains(QPointF(x, y))
         if hover != self._hover_close:
             self._hover_close = hover
@@ -541,6 +825,14 @@ class LevelWindow(QWidget):
             return
         if self._paused:
             self.resume()
+            return
+        if self.mode == MODE_WAVE and self._battle is not None:
+            self._battle.press_jump()
+            self._battle.point_to(x, y)
+            return
+        if self.mode == MODE_BAR:
+            if self._bar is not None and self._bar["stop"] is None:
+                self._bar_stop(lr.cursor_x(self._bar["t"], BAR_W))
             return
         if self._close_rect().contains(pt):
             self._ui("select")
@@ -621,7 +913,7 @@ class LevelWindow(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.scale(SCALE, SCALE)
         self._draw_status(p)
-        bx, by, bw, bh = [int(round(v)) for v in self._arena.rect()]
+        bx, by, bw, bh = [int(round(v)) for v in self._cur_arena_rect()]
         white = QColor(WHITE)
         p.fillRect(bx - 3, by - 3, bw + 6, 3, white)
         p.fillRect(bx - 3, by + bh, bw + 6, 3, white)
@@ -636,21 +928,37 @@ class LevelWindow(QWidget):
         p.end()
         return img
 
+    def _cur_arena_rect(self):
+        """画的那个框:一波弹幕进行中是 Battle 自己的框(会缩),其余时候是窗口自己的框(叙述/变形)。"""
+        if self._battle is not None:
+            return self._battle.arena.rect()
+        return self._arena.rect()
+
+    def _shown_hp(self):
+        return self._battle.hp if self._battle is not None else self.ls.hp
+
     def _draw_status(self, p):
         ls = self.ls
+        hp = self._shown_hp()
         self._text(p, "LV %d" % D.LV_DISPLAY, 16, STATUS_Y)
         self._text(p, "HP", 76, STATUS_Y)
         bar_w = int(round(ls.max_hp * 1.5))
         x = 96
         p.fillRect(x, STATUS_Y - 11, bar_w, 12, QColor(HP_LOST))
-        fill = int(round(bar_w * max(0, ls.hp) / float(ls.max_hp)))
+        fill = int(round(bar_w * max(0, hp) / float(ls.max_hp)))
         if fill > 0:
             p.fillRect(x, STATUS_Y - 11, fill, 12, QColor(YELLOW))
-        self._text(p, "%d / %d" % (max(0, ls.hp), ls.max_hp), x + bar_w + 8, STATUS_Y)
+        self._text(p, "%d / %d" % (max(0, hp), ls.max_hp), x + bar_w + 8, STATUS_Y)
 
     def _draw_box_content(self, p, bx, by, bw, bh):
-        """框里的东西。叙述阶段:叙述文字(打字机);其余内容由后面的提交往这里加。"""
+        """框里的东西:叙述阶段 = 叙述文字(打字机);FIGHT = 攻击条 + 光标;一波弹幕 = 警告线/颗粒/红心。"""
         if self._morphing():
+            return
+        if self._battle is not None:
+            self._draw_wave(p, bx, by, bw, bh)
+            return
+        if self.mode == MODE_BAR and self._bar is not None:
+            self._draw_bar(p, bx, by)
             return
         if self._narr_pages:
             page = self._narr_pages[self._narr_page]
@@ -659,6 +967,59 @@ class LevelWindow(QWidget):
                 self._text(p, line, bx + 12, by + 18 + i * 15, FS, WHITE)
             if self._narr_complete() and self.mode == MODE_SCRIPT and self._wait == "ok":
                 self._text(p, "▼", bx + bw - 14, by + bh - 6, FS, MUTED)
+
+    def _draw_bar(self, p, bx, by):
+        """攻击条:target.png 贴在文本框正中(物理像素 1x),光标从左走到右。"""
+        ox = bx * SCALE + (TEXT_BOX[2] * SCALE - BAR_W) // 2
+        oy = by * SCALE + (TEXT_BOX[3] * SCALE - self._assets.target.height()) // 2
+        self._phys_image(p, self._assets.target, ox, oy)
+        bar = self._bar
+        x = lr.cursor_x(bar["t"], BAR_W) if bar["stop"] is None else min(bar["stop"], BAR_W)
+        period = CURSOR_FLICKER_S if bar["stop"] is None else CURSOR_FLICKER_S / 2
+        flick = int(bar["flash"] / period) % 2 if bar["stop"] is not None else int(bar["t"] / period) % 2
+        cur = self._assets.cursors[flick]
+        self._phys_image(p, cur, ox + int(x) - cur.width() // 2, oy)
+
+    def _draw_wave(self, p, bx, by, bw, bh):
+        snap = self._battle.snapshot()
+        p.save()
+        p.setClipRect(QRect(bx, by, bw, bh))
+        self._draw_warnings(p, snap)
+        self._draw_pellets(p, snap)
+        p.restore()
+        self._draw_soul(p, snap)
+
+    def _draw_warnings(self, p, snap):
+        color = QColor(YELLOW)
+        for line, t in snap.warnings:
+            if int(math.floor(t * 10)) % 2:
+                continue
+            x1, y1, x2, y2 = [int(round(v)) for v in line]
+            if y1 == y2:
+                for x in range(min(x1, x2), max(x1, x2), 7):
+                    p.fillRect(x, y1, 4, 1, color)
+            else:
+                for y in range(min(y1, y2), max(y1, y2), 7):
+                    p.fillRect(x1, y, 1, 4, color)
+
+    def _draw_pellets(self, p, snap):
+        blink_off = int(math.floor(snap.el * 10)) % 2 == 0
+        for pv in snap.pellets:
+            if pv.waiting and blink_off:
+                continue
+            img = self._battle_assets.pellet(pv.color)
+            half = 6.0 * pv.size
+            p.save()
+            p.translate(pv.x, pv.y)
+            p.rotate(math.degrees(pv.ang) + 90.0)
+            p.drawImage(QRectF(-half, -half, half * 2, half * 2), img)
+            p.restore()
+
+    def _draw_soul(self, p, snap):
+        if snap.iframe > 0 and int(math.floor(snap.iframe * 12)) % 2 == 0:
+            return
+        img = self._battle_assets.heart_blue if snap.blue else self._battle_assets.heart
+        p.drawImage(QPoint(int(round(snap.soul_x - 8)), int(round(snap.soul_y - 8))), img)
 
     def _draw_buttons(self, p):
         a = self._assets
@@ -687,6 +1048,7 @@ class LevelWindow(QWidget):
             p.fillRect(x0, y, 1, seg, color)
             p.fillRect(x0 + w - 1, y, 1, seg, color)
         self._text(p, "小花", x0 + w / 2.0, y0 + 26, FS, MUTED, "center")
+        self._draw_flowey_fx(p, x0, y0, w, h)
         if self._bubble is not None:
             bx, by, bw = 74, 248, 230
             lines = self._wrap(self._bubble[0], bw - 14)[:3]
@@ -694,6 +1056,48 @@ class LevelWindow(QWidget):
             p.fillRect(bx, by, bw, bh, QColor(WHITE))
             for i, line in enumerate(lines):
                 self._text(p, line, bx + 7, by + 18 + i * 14, FS, "#000000")
+
+    def _flowey_offset(self):
+        """占位框当前的偏移:抖动 dx、钻土 dy(逻辑像素)。"""
+        pfx = self._pfx
+        dx = 0
+        if pfx["shake"] > 0:
+            dx = int(round(4 * math.sin(pfx["shake"] * 60) * min(1.0, pfx["shake"] / 0.5)))
+        dy = 0
+        b = pfx["burrow"]
+        if b is not None:
+            k = b["t"] / b["dur"]
+            tri = 1.0 - abs(2.0 * k - 1.0)  # 0 -> 1 -> 0:钻下去再出来
+            dy = int(round(FLOWEY_BOX[3] * min(1.0, tri * 1.6)))
+        return dx, dy
+
+    def _draw_flowey_fx(self, p, x0, y0, w, h):
+        pfx = self._pfx
+        dx, dy = self._flowey_offset()
+        if dx or dy or pfx["flash"] > 0 or self._flowey_face != "neutral":
+            p.save()
+            p.setClipRect(QRect(0, 0, W, y0 + h))  # 地面以下遮住(占位框底边 = 地面)
+            p.fillRect(x0 + dx + 1, y0 + dy + 1, w - 2, h - 2, QColor(40, 40, 40))
+            if pfx["flash"] > 0 and int(pfx["flash"] * 40) % 2 == 0:
+                p.fillRect(x0 + dx + 1, y0 + dy + 1, w - 2, h - 2, QColor(WHITE))
+            self._text(p, "小花" if self._flowey_face == "neutral" else self._flowey_face, x0 + dx + w / 2.0, y0 + dy + 26, FS, WHITE, "center")
+            p.restore()
+        if self._show_flowey_hp:
+            p.fillRect(x0, y0 - 7, w, 4, QColor(HP_LOST))
+            fill = int(round(w * max(0.0, pfx["hp"]) / D.FLOWEY_HP))
+            if fill > 0:
+                p.fillRect(x0, y0 - 7, fill, 4, QColor("#00c000"))
+        for n in pfx["numbers"]:
+            k = n["t"] / NUMBER_RISE_S
+            self._text(p, n["text"], x0 + w / 2.0 + dx, y0 - 10 - k * 26, FS_BIG, "#ff3030", "center", alpha=1.0 - k * 0.6)
+        if pfx["slash"] is not None:
+            i = min(len(self._assets.slashes) - 1, int(pfx["slash"] / SLASH_FRAME_S))
+            img = self._assets.slashes[i]
+            self._phys_image(p, img, int((x0 + w / 2.0) * SCALE) - img.width() // 2, int((y0 + h / 2.0) * SCALE) - img.height() // 2)
+        if pfx["miss"] > 0:
+            m = self._assets.miss
+            rise = (0.9 - pfx["miss"]) * 20
+            self._phys_image(p, m, int((x0 + w / 2.0) * SCALE) - m.width() // 2, int((y0 - 12 - rise) * SCALE) - m.height())
 
     def _draw_overlay(self, p):
         if not self._paused:
