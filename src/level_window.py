@@ -1,0 +1,708 @@
+# -*- coding: utf-8 -*-
+"""关卡模式(回合制"时间线")窗口:绘制 + 输入 + 流程。规则全在 level_rules.py(LevelState),
+弹幕全在 battle_rules.py(每一波一个新的 Battle + ScriptedDirector),这里不复制任何规则,
+只把键鼠翻译成对 LevelState 的调用、把 Outcome / WavePlan 播出来。
+
+窗口类型、焦点、缩放照 BattleWindow(Frameless|Tool、StrongFocus、关输入法、逻辑画布 320x300);
+区别:关卡模式固定 scale=2(UI 素材是按 640 物理像素宽的原版画面做的,scale=2 时画布正好 640 宽),
+按钮/攻击条/刀光这些位图在 resetTransform 之后按"物理像素 1x"画;战斗框(弹幕框)基准位置上移到
+D.ARENA_BOX = (62,24,196,172),下面留给 HP 行和按钮。叙述阶段框变形成宽扁的文本框(TEXT_BOX),
+一波弹幕开始前再变回弹幕框。
+
+本轮只有预览模式(attached=False):桌面小花的演出(抖、闪白、钻土)用窗口下方的"小花占位框 + 气泡"
+代替,小花说话画在窗口内的气泡里,按"字数 x 38ms + 1100ms"自己计时。attached=True 时小花的台词只通过
+said 信号交出去,由调用方说完之后调 say_finished()(接口先留好,第 3 轮接 dm)。
+本模块不知道 PetWindow、AudioManager、stats、config。
+"""
+import math
+import random
+import time
+
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFontMetrics, QGuiApplication, QImage, QPainter
+from PyQt6.QtWidgets import QWidget
+
+import battle_rules as rules
+import level_data as D
+import level_rules as lr
+from battle_assets import BattleAssets
+from fonts import pixel_font
+from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
+from level_lines import LevelLines, is_narration
+from win_zorder import apply_topmost
+
+W = rules.W
+H = rules.H
+SCALE = 2  # 关卡模式固定 2
+
+MODE_SCRIPT = "script"  # 在播一串叙述/小花的话
+MODE_MENU = "menu"  # 玩家回合:四个按钮
+MODE_END = "end"
+
+FRAME_MS = 16
+CLICK_GRACE_S = 0.3
+FS = 12
+FS_BIG = 24
+WHITE = "#ffffff"
+MUTED = "#8e8e8e"
+YELLOW = "#ffe100"
+HP_LOST = "#c4161c"
+
+TEXT_BOX = (16, 126, 288, 70)  # 叙述阶段的宽扁文本框(逻辑坐标);底边和弹幕框底边(24+172=196)对齐
+ARENA_BOX = D.ARENA_BOX
+STATUS_Y = 214  # LV / HP 行的文字基线(逻辑)
+BTN_PHYS_X = (32, 187, 342, 497)  # 四个按钮左上角(物理像素)
+BTN_PHYS_Y = 440
+BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
+
+NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
+NARR_LINES = 4  # 文本框一页最多几行
+SAY_MS_PER_CHAR = 0.038  # 小花的话在气泡里停多久 = 字数 x 38ms + 1100ms
+SAY_BASE_S = 1.1
+SAY_FAILSAFE_S = 6.0  # attached 模式等 say_finished() 的兜底
+MORPH_EPS = 0.6  # 框变形到离目标这么近就直接吸附
+
+KEY_UP = (Qt.Key.Key_Up, Qt.Key.Key_W)
+KEY_DOWN = (Qt.Key.Key_Down, Qt.Key.Key_S)
+KEY_LEFT = (Qt.Key.Key_Left, Qt.Key.Key_A)
+KEY_RIGHT = (Qt.Key.Key_Right, Qt.Key.Key_D)
+KEY_OK = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Z)
+KEY_CANCEL = (Qt.Key.Key_X, Qt.Key.Key_Backspace)
+KEY_PAUSE = (Qt.Key.Key_P, Qt.Key.Key_Escape)
+
+
+def say_seconds(text):
+    return len(text) * SAY_MS_PER_CHAR + SAY_BASE_S
+
+
+class LevelWindow(QWidget):
+    closed = pyqtSignal()
+    said = pyqtSignal(str)  # attached 模式:小花要说的台词池名
+    choice_made = pyqtSignal(str)  # 玩家在菜单里选了哪个按钮 fight/act/item/mercy
+    fx = pyqtSignal(str, object)  # 演出指令(预览里用占位框演,第 3 轮 PetFx 接这个)
+    run_event = pyqtSignal(str, object)  # 流程事件:"death" / "clear" / "bored" / "retry" ...
+
+    def __init__(self, level=1, scale=2, god=False, seed=None, always_on_top=True, assets=None, battle_assets=None,
+                 parent=None, attached=False, sfx_play=None, sfx_stop=None, lines=None, ui_move=None,
+                 ui_select=None, state=None, counters=None):
+        self._pin = always_on_top
+        self._attached = bool(attached)
+        self._sfx_play = sfx_play
+        self._sfx_stop = sfx_stop
+        self._ui_move = ui_move
+        self._ui_select = ui_select
+        super().__init__(parent, self._window_flags())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.setMouseTracking(True)
+        self.setWindowTitle("时间线")
+
+        self.scale_px = SCALE  # 关卡模式固定 2,不管传什么
+        self._god = bool(god)
+        self._seed = seed
+        self._assets = assets if assets is not None else LevelAssets()
+        self._battle_assets = battle_assets if battle_assets is not None else BattleAssets()
+        self._lines = lines if lines is not None else LevelLines()
+        self._script_rng = random.Random(seed)  # 花样用的 rng(Battle 也用它);难度/绿颗粒用 LevelState 自己的
+        self.ls = state if state is not None else lr.LevelState(level, seed=None if seed is None else seed + 1000, counters=counters)
+
+        self.mode = MODE_SCRIPT
+        self._started = False
+        self._paused = False
+        self._paused_by_focus = False
+        self._hover_close = False
+        self._sel = 0  # 菜单里选中的按钮
+        self._opened_at = time.perf_counter()
+        self._last = time.perf_counter()
+        self._closing = False
+        self._closed_emitted = False
+        self._click_grace_s = CLICK_GRACE_S
+        self._fonts = {}
+
+        # 框:非弹幕阶段用它(叙述阶段 = 文本框;一波弹幕开始前变形成弹幕框)
+        self._arena = rules.Arena(ARENA_BOX)
+        self._set_arena_rect(TEXT_BOX)
+        self._morph_done = None
+
+        # 叙述框
+        self._narr_pages = []
+        self._narr_page = 0
+        self._narr_shown = 0.0
+
+        # 脚本(一串步骤)
+        self._steps = []
+        self._then = None
+        self._wait = None  # None | "ok" | ("timer", 剩余秒) | "say"
+        self._say_failsafe = 0.0
+
+        # 预览用的小花占位框 + 气泡
+        self._bubble = None  # [text, 剩余秒]
+        self._flowey_face = "neutral"
+
+        self._apply_size(self._screen_dpr())
+        self._frame = QImage(W * SCALE, H * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(FRAME_MS)
+        self._timer.timeout.connect(self._on_timer)
+
+    # ------------------------------------------------------------ 窗口
+    def _window_flags(self):
+        flags = Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
+        if self._pin:
+            flags |= Qt.WindowType.WindowStaysOnTopHint
+        return flags
+
+    def is_pinned(self):
+        return self._pin
+
+    def set_always_on_top(self, pin):
+        if pin == self._pin:
+            return
+        self._pin = pin
+        apply_topmost(self, pin)
+
+    @property
+    def attached(self):
+        return self._attached
+
+    @staticmethod
+    def _screen_dpr():
+        screen = QGuiApplication.primaryScreen()
+        return screen.devicePixelRatio() if screen is not None else 1.0
+
+    def _apply_size(self, dpr):
+        dpr = dpr if dpr and dpr > 0 else 1.0
+        self.setFixedSize(int(round(W * SCALE / dpr)), int(round(H * SCALE / dpr)))
+
+    def center_on_screen(self):
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        g = screen.availableGeometry()
+        self.move(g.x() + (g.width() - self.width()) // 2, g.y() + (g.height() - self.height()) // 2)
+
+    def open_and_focus(self):
+        QTimer.singleShot(0, self._open_now)
+
+    def _open_now(self):
+        if self._closing:
+            return
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+        self.start()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._apply_size(self.devicePixelRatioF())
+        self._opened_at = time.perf_counter()
+        self._last = time.perf_counter()
+        self._timer.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self._timer.stop()
+
+    def closeEvent(self, event):
+        self._closing = True
+        self._timer.stop()
+        self._stop_music()
+        super().closeEvent(event)
+        if event.isAccepted() and not self._closed_emitted:
+            self._closed_emitted = True
+            self.closed.emit()
+
+    def event(self, e):
+        t = e.type()
+        if t == QEvent.Type.WindowDeactivate:
+            self._on_focus_lost()
+        elif t == QEvent.Type.WindowActivate:
+            self.update()
+        return super().event(e)
+
+    # ------------------------------------------------------------ 声音
+    def _sfx(self, name):
+        if self._sfx_play is not None and not self._closing:
+            self._sfx_play(name)
+
+    def _ui(self, kind):
+        cb = self._ui_move if kind == "move" else self._ui_select
+        if cb is not None and not self._closing:
+            cb()
+
+    def _stop_music(self):
+        if self._sfx_stop is not None:
+            self._sfx_stop()
+
+    # ------------------------------------------------------------ 状态
+    @property
+    def paused(self):
+        return self._paused
+
+    @property
+    def state(self):
+        """LevelState(规则层)。"""
+        return self.ls
+
+    @property
+    def arena_rect(self):
+        return self._arena.rect()
+
+    def _set_arena_rect(self, rect):
+        a = self._arena
+        a.x, a.y, a.w, a.h = [float(v) for v in rect]
+        a.set_target(*rect)
+
+    def morph_to(self, rect, done=None):
+        """框变形成 rect(逻辑坐标),到位后调 done。"""
+        self._arena.set_target(*rect)
+        self._morph_done = done
+
+    def _morphing(self):
+        a = self._arena
+        return any(abs(c - t) > MORPH_EPS for c, t in zip(a.rect(), a.target))
+
+    def pause(self, by_focus=False):
+        if self._paused or self.mode == MODE_END:
+            return
+        self._paused = True
+        self._paused_by_focus = by_focus
+        self.unsetCursor()
+        self.update()
+
+    def resume(self):
+        if not self._paused:
+            return
+        self._paused = False
+        self._paused_by_focus = False
+        self._last = time.perf_counter()
+        self.update()
+
+    def _on_focus_lost(self):
+        self.pause(by_focus=True)
+
+    # ------------------------------------------------------------ 流程入口
+    def start(self):
+        """开始这一关:开场台词(第一次打 open_first_lvN),然后进玩家回合。只会开始一次。"""
+        if self._started:
+            return
+        self._started = True
+        self._play_outcome(self.ls.open_outcome(), self._enter_menu)
+
+    # ------------------------------------------------------------ 脚本:一串叙述 / 小花的话
+    def _pool_steps(self, pool):
+        """台词池 -> 步骤:text 以 * 开头的段落是叙述,其它是小花说的话。缺池/空池 = 空(安静跳过)。"""
+        steps = []
+        for seg in self._lines.segments(pool):
+            face = seg["face"][0] if isinstance(seg["face"], list) else seg["face"]
+            if is_narration(seg["text"]):
+                steps.append(("narr", seg["text"]))
+            else:
+                steps.append(("say", seg["text"], face, pool))
+        return steps
+
+    def _outcome_steps(self, outcome):
+        steps = []
+        if outcome.narr_fixed:
+            steps.append(("narr", outcome.narr_fixed))
+        for pool in outcome.lines:
+            steps += self._pool_steps(pool)
+        return steps
+
+    def _play_outcome(self, outcome, then):
+        self._run(self._outcome_steps(outcome), then)
+
+    def _run(self, steps, then):
+        self.mode = MODE_SCRIPT
+        self._steps = list(steps)
+        self._then = then
+        self._wait = None
+        self._step_next()
+
+    def _step_next(self):
+        while self._steps:
+            step = self._steps.pop(0)
+            kind = step[0]
+            if kind == "narr":
+                self._set_narr(step[1])
+                self._wait = "ok"
+                return
+            if kind == "say":
+                self._speak(step[1], step[2], step[3])
+                return
+            if kind == "pause":
+                self._wait = ("timer", float(step[1]))
+                return
+            if kind == "fx":
+                self.fx.emit(step[1], step[2:])
+                continue
+            if kind == "call":
+                step[1]()
+                continue
+        self._wait = None
+        then, self._then = self._then, None
+        if then is not None:
+            then()
+
+    def _speak(self, text, face, pool):
+        self._flowey_face = face
+        if self._attached:
+            self._bubble = None
+            self._wait = "say"
+            self._say_failsafe = SAY_FAILSAFE_S
+            self.said.emit(pool)
+        else:
+            t = say_seconds(text)
+            self._bubble = [text, t]
+            self._wait = ("timer", t)
+
+    def say_finished(self):
+        """attached 模式:小花把这句说完了(第 3 轮由 PetWindow 在 dm 说完时调)。"""
+        if self._wait == "say":
+            self._wait = None
+            self._step_next()
+
+    # ------------------------------------------------------------ 叙述框
+    def _set_narr(self, text):
+        self._narr_pages = self._paginate(text)
+        self._narr_page = 0
+        self._narr_shown = 0.0
+
+    def _paginate(self, text):
+        if not text:
+            return [""]
+        lines = self._wrap(text, TEXT_BOX[2] - 24)
+        pages = ["\n".join(lines[i:i + NARR_LINES]) for i in range(0, len(lines), NARR_LINES)]
+        return pages or [""]
+
+    def _narr_complete(self):
+        return not self._narr_pages or self._narr_shown >= len(self._narr_pages[self._narr_page])
+
+    def _press_ok(self):
+        """确认键(Z/Space/Enter)或点文本框:脚本在等 OK 时,先打完字,再翻页,再下一步。"""
+        if self.mode == MODE_SCRIPT and self._wait == "ok":
+            if not self._narr_complete():
+                self._narr_shown = float(len(self._narr_pages[self._narr_page]))
+            elif self._narr_page + 1 < len(self._narr_pages):
+                self._narr_page += 1
+                self._narr_shown = 0.0
+            else:
+                self._wait = None
+                self._step_next()
+        elif self.mode == MODE_MENU:
+            self._activate_button(self._sel)
+
+    # ------------------------------------------------------------ 玩家回合
+    def _enter_menu(self):
+        self.mode = MODE_MENU
+        self._sel = 0
+        pool = self.ls.begin_turn()
+        segs = self._lines.segments(pool)
+        text = ""
+        for s in segs:
+            if is_narration(s["text"]):
+                text = s["text"]
+                break
+        self._set_narr(text)
+        self.morph_to(TEXT_BOX)
+
+    def _button_state(self, name):
+        """按钮外观:("normal"|"broken")。MERCY 在第二阶段点碎之后是 broken(第 7 提交);其它按钮不会碎。"""
+        if name == "mercy" and self.ls.mercy_look == "broken":
+            return True
+        return False
+
+    def _activate_button(self, i):
+        name = BUTTON_NAMES[i]
+        self._ui("select")
+        self.choice_made.emit(name)
+
+    def _move_selection(self, delta):
+        n = len(BUTTON_NAMES)
+        before = self._sel
+        self._sel = (self._sel + delta) % n
+        if self._sel != before:
+            self._ui("move")
+        self.update()
+
+    # ------------------------------------------------------------ 循环
+    def _on_timer(self):
+        now = time.perf_counter()
+        dt = now - self._last
+        self._last = now
+        self.advance(dt)
+
+    def advance(self, dt):
+        """推进一帧。真实运行由 QTimer 带 perf_counter 的 dt 调用;测试直接喂 dt。"""
+        if self._paused or self._closing:
+            self.update()
+            return
+        dt = min(dt, rules.MAX_DT * 4)  # 卡住一下不要一步跳太多
+        self._advance_arena(dt)
+        self._advance_narr(dt)
+        self._advance_wait(dt)
+        if self._bubble is not None:
+            self._bubble[1] -= dt
+            if self._bubble[1] <= 0:
+                self._bubble = None
+        self.update()
+
+    def _advance_arena(self, dt):
+        if self._morphing():
+            self._arena.step(dt)
+            if not self._morphing():
+                a = self._arena
+                a.x, a.y, a.w, a.h = a.target
+                done, self._morph_done = self._morph_done, None
+                if done is not None:
+                    done()
+
+    def _advance_narr(self, dt):
+        if self._narr_pages and not self._narr_complete():
+            self._narr_shown = min(float(len(self._narr_pages[self._narr_page])), self._narr_shown + NARR_CPS * dt)
+
+    def _advance_wait(self, dt):
+        w = self._wait
+        if isinstance(w, tuple) and w[0] == "timer":
+            left = w[1] - dt
+            if left <= 0:
+                self._wait = None
+                self._step_next()
+            else:
+                self._wait = ("timer", left)
+        elif w == "say":
+            self._say_failsafe -= dt
+            if self._say_failsafe <= 0:
+                self.say_finished()
+
+    # ------------------------------------------------------------ 输入
+    def _to_logic(self, pos):
+        return pos.x() * W / float(max(1, self.width())), pos.y() * H / float(max(1, self.height()))
+
+    def _button_rect(self, i):
+        """按钮的逻辑矩形(物理 / SCALE)。"""
+        return QRectF(BTN_PHYS_X[i] / float(SCALE), BTN_PHYS_Y / float(SCALE), BTN_W / float(SCALE), BTN_H / float(SCALE))
+
+    def _close_rect(self):
+        return QRectF(296, 2, 22, 22)
+
+    def keyPressEvent(self, event):
+        if event.isAutoRepeat():
+            event.accept()
+            return
+        key = event.key()
+        if self._paused:
+            if key in KEY_PAUSE:
+                self.resume()
+            event.accept()
+            return
+        if key in KEY_PAUSE:
+            if key == Qt.Key.Key_P:
+                self.pause()
+            else:
+                self.close()
+            event.accept()
+            return
+        if self.mode == MODE_MENU:
+            if key in KEY_LEFT or key in KEY_UP:
+                self._move_selection(-1)
+            elif key in KEY_RIGHT or key in KEY_DOWN:
+                self._move_selection(1)
+            elif key in KEY_OK:
+                self._press_ok()
+        elif self.mode == MODE_SCRIPT and key in KEY_OK:
+            self._press_ok()
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        x, y = self._to_logic(event.position())
+        hover = self._close_rect().contains(QPointF(x, y))
+        if hover != self._hover_close:
+            self._hover_close = hover
+            self.update()
+        if self.mode == MODE_MENU and not self._paused:
+            for i in range(len(BUTTON_NAMES)):
+                if self._button_rect(i).contains(QPointF(x, y)) and i != self._sel:
+                    self._sel = i
+                    self._ui("move")
+                    self.update()
+                    break
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        x, y = self._to_logic(event.position())
+        pt = QPointF(x, y)
+        if time.perf_counter() - self._opened_at < self._click_grace_s:
+            return
+        if self._paused:
+            self.resume()
+            return
+        if self._close_rect().contains(pt):
+            self._ui("select")
+            self.close()
+            return
+        if self.mode == MODE_MENU:
+            for i in range(len(BUTTON_NAMES)):
+                if self._button_rect(i).contains(pt):
+                    self._sel = i
+                    self._activate_button(i)
+                    return
+        elif self.mode == MODE_SCRIPT:
+            self._press_ok()
+
+    # ------------------------------------------------------------ 绘制
+    def paintEvent(self, event):
+        img = self.render_frame()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.drawImage(QRect(0, 0, self.width(), self.height()), img)
+        p.end()
+
+    def _font(self, size):
+        f = self._fonts.get(size)
+        if f is None:
+            font = pixel_font(int(round(size * SCALE)))
+            f = (font, QFontMetrics(font))
+            self._fonts[size] = f
+        return f
+
+    def _text_width(self, s, size=FS):
+        return self._font(size)[1].horizontalAdvance(s) / float(SCALE)
+
+    def _text(self, p, s, x, y, size=FS, color=WHITE, align="left", alpha=1.0):
+        font, fm = self._font(size)
+        px = int(round(x * SCALE))
+        py = int(round(y * SCALE))
+        if align == "center":
+            px -= fm.horizontalAdvance(s) // 2
+        elif align == "right":
+            px -= fm.horizontalAdvance(s)
+        p.save()
+        p.resetTransform()
+        p.setFont(font)
+        p.setPen(QColor(color))
+        if alpha < 1.0:
+            p.setOpacity(max(0.0, alpha))
+        p.drawText(QPoint(px, py), s)
+        p.restore()
+
+    def _wrap(self, s, max_w):
+        lines = []
+        for para in s.split("\n"):
+            cur = ""
+            for ch in para:
+                t = cur + ch
+                if self._text_width(t) > max_w and cur:
+                    lines.append(cur)
+                    cur = ch
+                else:
+                    cur = t
+            lines.append(cur)
+        return lines
+
+    def _phys_image(self, p, img, x, y):
+        """按物理像素 1x 画位图(不受 p.scale 影响)。"""
+        p.save()
+        p.resetTransform()
+        p.drawImage(QPoint(int(x), int(y)), img)
+        p.restore()
+
+    def render_frame(self):
+        """把当前画面画进 320*2 x 300*2 的 QImage 并返回(测试直接用它取色)。"""
+        img = self._frame
+        img.fill(QColor(0, 0, 0))
+        p = QPainter(img)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+        p.scale(SCALE, SCALE)
+        self._draw_status(p)
+        bx, by, bw, bh = [int(round(v)) for v in self._arena.rect()]
+        white = QColor(WHITE)
+        p.fillRect(bx - 3, by - 3, bw + 6, 3, white)
+        p.fillRect(bx - 3, by + bh, bw + 6, 3, white)
+        p.fillRect(bx - 3, by - 3, 3, bh + 6, white)
+        p.fillRect(bx + bw, by - 3, 3, bh + 6, white)
+        self._draw_box_content(p, bx, by, bw, bh)
+        self._draw_buttons(p)
+        if not self._attached:
+            self._draw_flowey_placeholder(p)
+        self._draw_overlay(p)
+        self._draw_close(p)
+        p.end()
+        return img
+
+    def _draw_status(self, p):
+        ls = self.ls
+        self._text(p, "LV %d" % D.LV_DISPLAY, 16, STATUS_Y)
+        self._text(p, "HP", 76, STATUS_Y)
+        bar_w = int(round(ls.max_hp * 1.5))
+        x = 96
+        p.fillRect(x, STATUS_Y - 11, bar_w, 12, QColor(HP_LOST))
+        fill = int(round(bar_w * max(0, ls.hp) / float(ls.max_hp)))
+        if fill > 0:
+            p.fillRect(x, STATUS_Y - 11, fill, 12, QColor(YELLOW))
+        self._text(p, "%d / %d" % (max(0, ls.hp), ls.max_hp), x + bar_w + 8, STATUS_Y)
+
+    def _draw_box_content(self, p, bx, by, bw, bh):
+        """框里的东西。叙述阶段:叙述文字(打字机);其余内容由后面的提交往这里加。"""
+        if self._morphing():
+            return
+        if self._narr_pages:
+            page = self._narr_pages[self._narr_page]
+            shown = page[: int(self._narr_shown)]
+            for i, line in enumerate(shown.split("\n")):
+                self._text(p, line, bx + 12, by + 18 + i * 15, FS, WHITE)
+            if self._narr_complete() and self.mode == MODE_SCRIPT and self._wait == "ok":
+                self._text(p, "▼", bx + bw - 14, by + bh - 6, FS, MUTED)
+
+    def _draw_buttons(self, p):
+        a = self._assets
+        for i, name in enumerate(BUTTON_NAMES):
+            selected = self.mode == MODE_MENU and i == self._sel
+            broken = self._button_state(name)
+            img = a.button(name, selected=selected, broken=broken)
+            x, y = BTN_PHYS_X[i], BTN_PHYS_Y
+            if img.width() != BTN_W or img.height() != BTN_H:  # act_broken 是 112x44:按中心对齐
+                x -= (img.width() - BTN_W) // 2
+                y -= (img.height() - BTN_H) // 2
+            self._phys_image(p, img, x, y)
+            if selected:  # 选中的按钮左边那块空白位置放红心(物理 16x16)
+                self._phys_image(p, self._battle_assets.heart, BTN_PHYS_X[i] + 12, BTN_PHYS_Y + 13)
+
+    def _draw_flowey_placeholder(self, p):
+        """预览:窗口下方的小花占位框 + 气泡(桌面上的真小花第 3 轮才接)。"""
+        color = QColor("#6a6a6a")
+        x0, y0, w, h = 16, 248, 50, 46
+        for x in range(x0, x0 + w, 6):
+            seg = min(3, x0 + w - x)
+            p.fillRect(x, y0, seg, 1, color)
+            p.fillRect(x, y0 + h - 1, seg, 1, color)
+        for y in range(y0, y0 + h, 6):
+            seg = min(3, y0 + h - y)
+            p.fillRect(x0, y, 1, seg, color)
+            p.fillRect(x0 + w - 1, y, 1, seg, color)
+        self._text(p, "小花", x0 + w / 2.0, y0 + 26, FS, MUTED, "center")
+        if self._bubble is not None:
+            bx, by, bw = 74, 248, 230
+            lines = self._wrap(self._bubble[0], bw - 14)[:3]
+            bh = 14 + len(lines) * 14
+            p.fillRect(bx, by, bw, bh, QColor(WHITE))
+            for i, line in enumerate(lines):
+                self._text(p, line, bx + 7, by + 18 + i * 14, FS, "#000000")
+
+    def _draw_overlay(self, p):
+        if not self._paused:
+            return
+        p.fillRect(0, 0, W, H, QColor(0, 0, 0, 205))
+        self._text(p, "暂停中", 160, 120, FS_BIG, WHITE, "center")
+        msg = "点一下窗口继续" if self._paused_by_focus else "P 或 Esc 继续"
+        self._text(p, msg, 160, 146, FS, MUTED, "center")
+
+    def _draw_close(self, p):
+        color = YELLOW if self._hover_close else MUTED
+        self._text(p, "×", 307, 20, FS_BIG, color, "center")
