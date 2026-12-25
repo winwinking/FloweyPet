@@ -362,7 +362,7 @@ class EndlessDirector(Director):
             return
 
         if battle.el >= self.heal_at:
-            if battle.hp < MAX_HP and battle.soul.blue_t <= 0:
+            if battle.hp < battle.max_hp and battle.soul.blue_t <= 0:
                 battle.start_pattern(HEAL_ORDER[self.heal_turn % len(HEAL_ORDER)])
                 self.heal_turn += 1
             self.heal_at = battle.el + battle.rnd(35, 50)
@@ -389,7 +389,7 @@ class EndlessDirector(Director):
 #   _task_xxx(battle, p)    延迟任务到点时执行;红心/框的位置、速度 V() 都在这
 #                           一刻才取,和网页版闭包里的取值时机一致
 def _start_rain(bt):
-    n = 4 + int(math.floor(min(bt.el / 30, 4)))
+    n = bt.count(4 + int(math.floor(min(bt.el / 30, 4))))
     for i in range(n):
         bt.schedule(i * 0.14, "rain")
 
@@ -415,7 +415,7 @@ def _start_ring(bt):
 
 
 def _start_aimed(bt):
-    for k in range(3):
+    for k in range(bt.count(3)):
         bt.schedule(k * 0.32, "aimed")
 
 
@@ -427,11 +427,14 @@ def _task_aimed(bt, p):
     base = math.atan2(bt.soul.y - y, bt.soul.x - x)
     sp = bt.v() * 1.35
     for j in (-1, 0, 1):
-        bt.add(x, y, math.cos(base + j * 0.15) * sp, math.sin(base + j * 0.15) * sp)
+        a = base + j * 0.15
+        if bt.aim_bias:  # 关卡模式:故意打偏,每颗随机取符号
+            a += bt.aim_bias if bt.rng.random() < 0.5 else -bt.aim_bias
+        bt.add(x, y, math.cos(a) * sp, math.sin(a) * sp)
 
 
 def _start_bounce(bt):
-    for i in range(4):
+    for i in range(bt.count(4)):
         bt.schedule(i * 0.25, "bounce")
 
 
@@ -453,7 +456,7 @@ def _task_fan(bt, p):
     ox, oy = bt.speakers[0].origin
     base = math.atan2(bt.soul.y - oy, bt.soul.x - ox)
     sp = bt.v() * 1.05
-    n = 7
+    n = bt.count(7)
     for i in range(n):
         a = base + (i - (n - 1) / 2.0) * 0.16 + (0.08 if r else 0)
         bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0)
@@ -510,7 +513,7 @@ def _task_soul(bt, p):
 
 
 def _start_burst(bt):
-    n = 10
+    n = bt.count(10)
     R = 80
     off = bt.rng.random() * math.pi
     b = bt.arena
@@ -524,8 +527,8 @@ def _start_burst(bt):
 def _start_homing(bt):
     b = bt.arena
     corners = [(b.x - 6, b.y - 6), (b.x + b.w + 6, b.y - 6), (b.x - 6, b.y + b.h + 6), (b.x + b.w + 6, b.y + b.h + 6)]
-    for i, c in enumerate(corners):
-        bt.schedule(i * 0.2, "homing", c=c)
+    for i in range(bt.count(4)):
+        bt.schedule(i * 0.2, "homing", c=corners[i % 4])
 
 
 def _task_homing(bt, p):
@@ -541,7 +544,7 @@ def _start_spiral(bt):
     ex = b.x + 20 if left else b.x + b.w - 20
     ey = b.y + 20
     a0 = bt.rng.random() * 6
-    for i in range(16):
+    for i in range(bt.count(16)):
         bt.schedule(i * 0.1, "spiral", ex=ex, ey=ey, a0=a0, i=i)
 
 
@@ -593,7 +596,7 @@ def _task_laser(bt, p):
     line = p["line"]
     sp = bt.v() * 2.6
     from_start = bt.rng.random() < 0.5
-    for i in range(7):
+    for i in range(bt.count(7)):
         if horizontal:
             x = b.x - 8 - i * 11 if from_start else b.x + b.w + 8 + i * 11
             bt.add(x, line[1], sp if from_start else -sp, 0)
@@ -603,7 +606,7 @@ def _task_laser(bt, p):
 
 
 def _start_boomerang(bt):
-    for i in range(5):
+    for i in range(bt.count(5)):
         bt.schedule(i * 0.13, "boomerang")
 
 
@@ -614,14 +617,14 @@ def _task_boomerang(bt, p):
 
 
 def _start_shrink(bt):
-    bx, by, bw, bh = BASE_BOX
+    bx, by, bw, bh = bt.arena.base
     cx = bx + bw / 2
     cy = by + bh / 2
     w = bw * 0.6
     h = bh * 0.6
     bt.arena.set_target(cx - w / 2, cy - h / 2, w, h)
     bt.schedule(BY["shrink"].dur - 0.6, "shrink_restore")
-    for i in range(3):
+    for i in range(bt.count(3)):
         bt.schedule(0.8 + i * 1.0, "shrink_drop")
 
 
@@ -638,7 +641,7 @@ def _start_heal_drop(bt):
     """一颗绿颗粒从框顶随机位置垂直慢慢落下(速度和 heal 横飘的一样),没有护卫,回 2。"""
     b = bt.arena
     x = bt.rnd(b.x + 6, b.x + b.w - 6)
-    bt.add(x, b.y - 8, 0, bt.v() * 0.45, color="green")
+    bt.add(x, b.y - 8, 0, bt.v() * 0.45, color="green", heal=bt.heal_amount.get("healDrop", DEFAULT_HEAL))
 
 
 def _start_heal(bt):
@@ -647,7 +650,7 @@ def _start_heal(bt):
     from_left = bt.rng.random() < 0.5
     x = b.x - 10 if from_left else b.x + b.w + 10
     sp = bt.v() * 0.45 * (1 if from_left else -1)
-    bt.add(x, y, sp, 0, color="green", heal=HEAL_WITH_GUARDS)
+    bt.add(x, y, sp, 0, color="green", heal=bt.heal_amount.get("heal", HEAL_WITH_GUARDS))
     for ox, oy in ((0, -13), (0, 13), (13 if from_left else -13, 0)):
         bt.add(x + ox, y + oy, sp, 0)
 
@@ -699,18 +702,37 @@ class Battle(object):
     """
 
     def __init__(self, difficulty="normal", seed=None, rng=None, practice="auto", god=False,
-                 speakers=None, best=0.0, director=None):
+                 speakers=None, best=0.0, director=None, arena_box=None, diff=None, max_hp=None, hp=None,
+                 speed_mult=None, count_mult=1.0, aim_bias=0.0, endless=True, heal_amount=None, iframe_s=None):
+        # 3.6.0 关卡模式的可选参数(全部默认 = 3.5.0 行为):
+        #   arena_box   战斗框基准矩形 (x,y,w,h),默认 BASE_BOX
+        #   diff        覆盖 DIFF[difficulty] 里的键(mult/dmg/gap/...)
+        #   max_hp/hp   最大血量 / 开局血量(默认 MAX_HP / max_hp)
+        #   speed_mult  不为 None 时 mult() 固定返回它(没有时间斜坡、不乘难度 mult)
+        #   count_mult  颗粒数量倍率(bt.count();ring/orbit 的缺口不乘)
+        #   aim_bias    aimed 每颗额外偏移的角度(弧度,正负随机)
+        #   endless     False = 没有里程碑/纪录/"被打中"台词(回合制的台词由关卡层决定)
+        #   heal_amount {"heal":n,"healDrop":n} 绿颗粒回血量覆盖
+        #   iframe_s    受伤后无敌秒数,默认 IFRAME_SECONDS
         if difficulty not in DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         self.difficulty = difficulty
-        self.diff = DIFF[difficulty]
+        self.diff = dict(DIFF[difficulty])
+        if diff:
+            self.diff.update(diff)
         self.rng = rng if rng is not None else random.Random(seed)
         self.god = bool(god)
         self.speakers = list(speakers) if speakers else [Speaker()]
         self.best = float(best)
-        self.max_hp = MAX_HP
+        self.max_hp = int(max_hp) if max_hp is not None else MAX_HP
+        self.fixed_mult = float(speed_mult) if speed_mult is not None else None
+        self.count_mult = float(count_mult)
+        self.aim_bias = float(aim_bias)
+        self.endless = bool(endless)
+        self.heal_amount = dict(heal_amount) if heal_amount else {}
+        self.iframe_s = float(iframe_s) if iframe_s is not None else IFRAME_SECONDS
 
-        self.arena = Arena()
+        self.arena = Arena(arena_box if arena_box is not None else BASE_BOX)
         self.soul = Soul(self.arena)
         self.inp = InputState()
         self.director = director if director is not None else EndlessDirector(practice)
@@ -718,10 +740,10 @@ class Battle(object):
         self.running = False
         self.over = False
         self.el = 0.0
-        self.hp = MAX_HP
+        self.hp = int(hp) if hp is not None else self.max_hp
         self.iframe = 0.0
         self.hit_line_cd = 0.0
-        self.milestones = list(MILESTONES)
+        self.milestones = list(MILESTONES) if self.endless else []
         self.flash = ""
         self.flash_t = 0.0
         self.pellets = []
@@ -731,7 +753,15 @@ class Battle(object):
         self._events = []
 
     # --- 小工具(花样和导演用) ---
+    def count(self, n):
+        """数量倍率:默认 1.0 时原样返回 n;最少 1 颗。"""
+        if self.count_mult == 1.0:
+            return n
+        return max(1, int(math.floor(n * self.count_mult + 0.5)))
+
     def mult(self):
+        if self.fixed_mult is not None:
+            return self.fixed_mult
         return self.diff["mult"] * min(1.6, 1 + self.el / 180)
 
     def v(self):
@@ -809,13 +839,13 @@ class Battle(object):
         if self.iframe > 0 or self.god:
             return False
         self.hp = max(0, self.hp - self.diff["dmg"])
-        self.iframe = IFRAME_SECONDS
+        self.iframe = self.iframe_s
         fatal = self.hp <= 0
         self.emit(EV_HIT, damage=self.diff["dmg"], hp=self.hp, fatal=fatal)
         if fatal:
             self._game_over()
             return True
-        if self.hit_line_cd <= 0 and self.rng.random() < HIT_LINE_CHANCE:
+        if self.endless and self.hit_line_cd <= 0 and self.rng.random() < HIT_LINE_CHANCE:
             self.say("hit")
             self.hit_line_cd = HIT_LINE_COOLDOWN
         return False
@@ -825,11 +855,13 @@ class Battle(object):
         self.over = True
         is_record = False
         set_best = False
-        if not self.god and self.el > self.best:
+        if self.endless and not self.god and self.el > self.best:
             is_record = self.best > 0  # 第一次打出成绩不算"破纪录"
             set_best = True
             self.best = self.el
         self.emit(EV_DEATH, time=self.el, best=self.best, set_best=set_best, is_record=is_record)
+        if not self.endless:
+            return
         if is_record:
             self.emit(EV_NEW_RECORD, seconds=self.el)
             self.say("record")
@@ -932,7 +964,7 @@ class Battle(object):
                         p.bounces -= 1
                 if p.split_at and p.age >= p.split_at:
                     p.dead = True
-                    n = 12
+                    n = self.count(12)
                     off = self.rng.random()
                     for q in range(n):
                         aa = off + q * math.pi * 2 / n
@@ -945,7 +977,7 @@ class Battle(object):
                     and math.hypot(p.x - sx, p.y - sy) < HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size):
                 if p.color == "green":
                     before = self.hp
-                    self.hp = min(MAX_HP, self.hp + p.heal)
+                    self.hp = min(self.max_hp, self.hp + p.heal)
                     p.dead = True
                     self.emit(EV_HEAL, hp=self.hp, amount=p.heal, gained=self.hp - before)
                 elif p.color == "blue":
