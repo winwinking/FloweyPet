@@ -137,6 +137,14 @@ def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
     )
 
 
+# 颗粒在场时间很长、会和下一次重叠成没法躲的一团的花样:一波里只放一次(ring 的颗粒穿过圈心之后还要往外飞很久)
+ONCE_ONLY = ("ring", "orbit")
+# 单独成一波的花样:soul(红心变蓝,和无尽模式一样不和别的花样混)。
+# (ring/orbit 其实也很难和别的花样叠着躲 -- 要走到"两排颗粒之间"的窄缝里 -- 但"第 1 关第二阶段第 3 回合起同时放 2 种"
+#  是规则,所以不把它们设成单独成波;tools/check_levels.py 会报出哪些组合机器人躲不干净,见总结。)
+EXCLUSIVE = ("soul",)
+
+
 def layout_cues(kinds, duration):
     """把一组花样排成时间表:每种花样从 0.3 + 序号*0.7 秒起,每隔 max(dur+0.6, 1.8) 秒重复一次,
     只放"放得下"的(开始时刻 + Pattern.dur <= duration + 0.2)。"""
@@ -147,6 +155,8 @@ def layout_cues(kinds, duration):
         t = 0.3 + i * 0.7
         while t + d <= duration + 0.2:
             cues.append((round(t, 3), key))
+            if key in ONCE_ONLY:
+                break
             t += step
     cues.sort(key=lambda c: c[0])
     return cues
@@ -166,6 +176,7 @@ class LevelState(object):
         self.rng = random.Random(seed)  # 难度/绿颗粒时刻/主动撩你(和花样用的 rng 分开)
         self.counters = counters if counters is not None else Counters()
         self.deaths_run = 0  # 本关这次挑战的死亡次数(再来一次不清零;换新 LevelState = 新挑战)
+        self.k_override = None  # 预览/检查工具用:不为 None 时 difficulty_k() 直接返回它(仍然夹在 0.7~1.3)
         self._reset_run()
 
     def _reset_run(self):
@@ -210,6 +221,30 @@ class LevelState(object):
     @property
     def lowhp(self):
         return self.hp * 4 <= self.max_hp
+
+    def jump_to(self, phase, round_no=1):
+        """预览/检查工具用:直接跳到某阶段的第 round_no 回合(那一回合还没打)。其它数(动摇/慌乱/刀数/血)不动。
+        跳到第三阶段时第二阶段的回合数记成"最少回合"(以后被砍退回第二阶段,只差动摇值);round_no 在第三阶段表示
+        已经连续几回合没点 MERCY + 1。"""
+        if phase not in (PHASE_1, PHASE_2, PHASE_3):
+            raise ValueError("phase must be 1, 2 or 3: %r" % (phase,))
+        if round_no < 1:
+            raise ValueError("round_no must be >= 1: %r" % (round_no,))
+        spec = self.spec
+        self.phase = phase
+        self.mercy_look = "normal"
+        self.rounds_since_act = 0
+        self.p3_no_mercy = 0
+        if phase == PHASE_1:
+            self.round_in_phase = round_no - 1
+            self.round_total = round_no - 1
+        elif phase == PHASE_2:
+            self.round_in_phase = round_no - 1
+            self.round_total = spec.p1_rounds + round_no - 1
+        else:
+            self.round_in_phase = spec.p2_min_rounds
+            self.p3_no_mercy = round_no - 1
+            self.round_total = spec.p1_rounds + spec.p2_min_rounds + round_no - 1
 
     def open_outcome(self, returning=False, replay=False):
         return Outcome(lines=[pick_open_pool(self.level, self.deaths_run, returning, replay)], turn=False)
@@ -337,6 +372,8 @@ class LevelState(object):
     # --- 小花的回合 ---
     def difficulty_k(self):
         """本波的难度系数(加法叠加,封顶 0.7~1.3)。"""
+        if self.k_override is not None:
+            return round(clamp(float(self.k_override), D.K_MIN, D.K_MAX), 4)
         k = D.K_BASE + D.K_PANIC[min(self.panic, D.PANIC_MAX)]
         if self.deaths_run >= 2:
             k += max(D.K_DEATH_MAX, D.K_DEATH_STEP * (self.deaths_run - 1))
@@ -369,12 +406,12 @@ class LevelState(object):
         chosen = []
         avoid = set(self.last_kinds)  # 同一种不连续两回合出现
         for _ in range(n):
-            cand = [k for k in pool if k not in avoid and k not in chosen and (k != "soul" or not chosen)]
+            cand = [k for k in pool if k not in avoid and k not in chosen and (k not in EXCLUSIVE or not chosen)]
             if not cand:
-                cand = [k for k in pool if k not in chosen and (k != "soul" or not chosen)]
+                cand = [k for k in pool if k not in chosen and (k not in EXCLUSIVE or not chosen)]
             pick = rng.choice(cand)
             chosen.append(pick)
-            if pick == "soul":  # 红心变蓝的那一波只放它(和无尽模式一样不和别的花样混)
+            if pick in EXCLUSIVE:  # 这些花样那一波只放它自己(soul 和无尽模式一样不和别的花样混;ring/orbit 见下)
                 break
         return chosen
 
