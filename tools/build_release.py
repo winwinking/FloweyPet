@@ -28,6 +28,7 @@ REQUIRED = [
     "dialogues_flirt.json",
     "dialogues_game.json",
     "dialogues_info.json",
+    "dialogues_levels.json",
     "dialogues_spam.json",
     "dialogues_system.json",
     "persona.md",

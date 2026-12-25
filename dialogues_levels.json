@@ -1,0 +1,459 @@
+{
+  "_readme": "关卡模式(时间线)的台词池。格式同 dialogues_battle.json:每条是 {text, face},text 和 face 都是数组时长度必须相等,第 N 段文字配第 N 个表情,在同一个气泡里依次打字。text 以 \"*\" 开头的段落是叙述框的文字(不画表情、不走小花气泡),其它段落是小花说的话;同一条里可以混着写。池名和 src/level_data.py 的 POOLS 一一对应,一字不差。表情名必须和 assets/faces 下的文件夹名一致。目前每个池只有 1 条占位句,正式台词入库时直接替换(条数不限)。",
+  "tut_intro": [
+    {
+      "text": "（占位：tut_intro）",
+      "face": "neutral"
+    }
+  ],
+  "tut_hit": [
+    {
+      "text": "（占位：tut_hit）",
+      "face": "neutral"
+    }
+  ],
+  "tut_miss1": [
+    {
+      "text": "（占位：tut_miss1）",
+      "face": "neutral"
+    }
+  ],
+  "tut_miss2_ring": [
+    {
+      "text": "（占位：tut_miss2_ring）",
+      "face": "neutral"
+    }
+  ],
+  "tut_ring_escape": [
+    {
+      "text": "（占位：tut_ring_escape）",
+      "face": "neutral"
+    }
+  ],
+  "tut_ring_death": [
+    {
+      "text": "（占位：tut_ring_death）",
+      "face": "neutral"
+    }
+  ],
+  "tut_quit_return": [
+    {
+      "text": "（占位：tut_quit_return）",
+      "face": "neutral"
+    }
+  ],
+  "open_first_lv1": [
+    {
+      "text": "（占位：open_first_lv1）",
+      "face": "neutral"
+    }
+  ],
+  "open_first_lv2": [
+    {
+      "text": "（占位：open_first_lv2）",
+      "face": "neutral"
+    }
+  ],
+  "open_first_lv3": [
+    {
+      "text": "（占位：open_first_lv3）",
+      "face": "neutral"
+    }
+  ],
+  "open_retry": [
+    {
+      "text": "（占位：open_retry）",
+      "face": "neutral"
+    }
+  ],
+  "open_retry_many": [
+    {
+      "text": "（占位：open_retry_many）",
+      "face": "neutral"
+    }
+  ],
+  "open_return": [
+    {
+      "text": "（占位：open_return）",
+      "face": "neutral"
+    }
+  ],
+  "open_replay": [
+    {
+      "text": "（占位：open_replay）",
+      "face": "neutral"
+    }
+  ],
+  "phase2_enter_lv1": [
+    {
+      "text": "（占位：phase2_enter_lv1）",
+      "face": "neutral"
+    }
+  ],
+  "phase2_enter_lv2": [
+    {
+      "text": "（占位：phase2_enter_lv2）",
+      "face": "neutral"
+    }
+  ],
+  "phase2_enter_lv3": [
+    {
+      "text": "（占位：phase2_enter_lv3）",
+      "face": "neutral"
+    }
+  ],
+  "phase3_enter_lv1": [
+    {
+      "text": "（占位：phase3_enter_lv1）",
+      "face": "neutral"
+    }
+  ],
+  "phase3_enter_lv2": [
+    {
+      "text": "（占位：phase3_enter_lv2）",
+      "face": "neutral"
+    }
+  ],
+  "phase3_enter_lv3": [
+    {
+      "text": "（占位：phase3_enter_lv3）",
+      "face": "neutral"
+    }
+  ],
+  "phase_back_to_2": [
+    {
+      "text": "（占位：phase_back_to_2）",
+      "face": "neutral"
+    }
+  ],
+  "phase2_stuck_hint": [
+    {
+      "text": "* （占位：phase2_stuck_hint）",
+      "face": "neutral"
+    }
+  ],
+  "phase3_waiting": [
+    {
+      "text": "（占位：phase3_waiting）",
+      "face": "neutral"
+    }
+  ],
+  "turn_narr_p1": [
+    {
+      "text": "* （占位：turn_narr_p1）",
+      "face": "neutral"
+    }
+  ],
+  "turn_narr_p2": [
+    {
+      "text": "* （占位：turn_narr_p2）",
+      "face": "neutral"
+    }
+  ],
+  "turn_narr_p3": [
+    {
+      "text": "* （占位：turn_narr_p3）",
+      "face": "neutral"
+    }
+  ],
+  "flowey_flirts": [
+    {
+      "text": "（占位：flowey_flirts）",
+      "face": "neutral"
+    }
+  ],
+  "state_strong": [
+    {
+      "text": "（占位：state_strong）",
+      "face": "neutral"
+    }
+  ],
+  "new_pellet_blue": [
+    {
+      "text": "（占位：new_pellet_blue）",
+      "face": "neutral"
+    }
+  ],
+  "new_pellet_orange": [
+    {
+      "text": "（占位：new_pellet_orange）",
+      "face": "neutral"
+    }
+  ],
+  "new_pellet_green": [
+    {
+      "text": "（占位：new_pellet_green）",
+      "face": "neutral"
+    }
+  ],
+  "hit": [
+    {
+      "text": "（占位：hit）",
+      "face": "neutral"
+    }
+  ],
+  "lowhp_narr": [
+    {
+      "text": "* （占位：lowhp_narr）",
+      "face": "neutral"
+    }
+  ],
+  "p3_green": [
+    {
+      "text": "（占位：p3_green）",
+      "face": "neutral"
+    }
+  ],
+  "fight_miss_self": [
+    {
+      "text": "（占位：fight_miss_self）",
+      "face": "neutral"
+    }
+  ],
+  "fight_reload": [
+    {
+      "text": "（占位：fight_reload）",
+      "face": "neutral"
+    }
+  ],
+  "fight_crit": [
+    {
+      "text": "（占位：fight_crit）",
+      "face": "neutral"
+    }
+  ],
+  "fight_dodge": [
+    {
+      "text": "（占位：fight_dodge）",
+      "face": "neutral"
+    }
+  ],
+  "fight_take": [
+    {
+      "text": "（占位：fight_take）",
+      "face": "neutral"
+    }
+  ],
+  "fight_warn": [
+    {
+      "text": "（占位：fight_warn）",
+      "face": "neutral"
+    }
+  ],
+  "ending_bored": [
+    {
+      "text": "（占位：ending_bored）",
+      "face": "neutral"
+    }
+  ],
+  "check_p1": [
+    {
+      "text": "（占位：check_p1）",
+      "face": "neutral"
+    }
+  ],
+  "check_p2": [
+    {
+      "text": "（占位：check_p2）",
+      "face": "neutral"
+    }
+  ],
+  "check_p3": [
+    {
+      "text": "（占位：check_p3）",
+      "face": "neutral"
+    }
+  ],
+  "check_flustered": [
+    {
+      "text": "（占位：check_flustered）",
+      "face": "neutral"
+    }
+  ],
+  "check_lowhp": [
+    {
+      "text": "（占位：check_lowhp）",
+      "face": "neutral"
+    }
+  ],
+  "check_reply": [
+    {
+      "text": "（占位：check_reply）",
+      "face": "neutral"
+    }
+  ],
+  "threat_p1": [
+    {
+      "text": "（占位：threat_p1）",
+      "face": "neutral"
+    }
+  ],
+  "threat_p2": [
+    {
+      "text": "（占位：threat_p2）",
+      "face": "neutral"
+    }
+  ],
+  "threat_p3": [
+    {
+      "text": "（占位：threat_p3）",
+      "face": "neutral"
+    }
+  ],
+  "flirt_p1": [
+    {
+      "text": "（占位：flirt_p1）",
+      "face": "neutral"
+    }
+  ],
+  "flirt_p2": [
+    {
+      "text": "（占位：flirt_p2）",
+      "face": "neutral"
+    }
+  ],
+  "flirt_immune": [
+    {
+      "text": "（占位：flirt_immune）",
+      "face": "neutral"
+    }
+  ],
+  "flirt_p3": [
+    {
+      "text": "（占位：flirt_p3）",
+      "face": "neutral"
+    }
+  ],
+  "flirt_counter": [
+    {
+      "text": "（占位：flirt_counter）",
+      "face": "neutral"
+    }
+  ],
+  "item_pie_first": [
+    {
+      "text": "（占位：item_pie_first）",
+      "face": "neutral"
+    }
+  ],
+  "item_pie": [
+    {
+      "text": "（占位：item_pie）",
+      "face": "neutral"
+    }
+  ],
+  "item_empty": [
+    {
+      "text": "* （占位：item_empty）",
+      "face": "neutral"
+    }
+  ],
+  "mercy_reject": [
+    {
+      "text": "（占位：mercy_reject）",
+      "face": "neutral"
+    }
+  ],
+  "mercy_shatter_first": [
+    {
+      "text": "（占位：mercy_shatter_first）",
+      "face": "neutral"
+    }
+  ],
+  "mercy_broken_press": [
+    {
+      "text": "* （占位：mercy_broken_press）",
+      "face": "neutral"
+    }
+  ],
+  "spare_lv1": [
+    {
+      "text": "（占位：spare_lv1）",
+      "face": "neutral"
+    }
+  ],
+  "spare_lv2": [
+    {
+      "text": "（占位：spare_lv2）",
+      "face": "neutral"
+    }
+  ],
+  "spare_lv3": [
+    {
+      "text": "（占位：spare_lv3）",
+      "face": "neutral"
+    }
+  ],
+  "spare_first_try": [
+    {
+      "text": "（占位：spare_first_try）",
+      "face": "neutral"
+    }
+  ],
+  "spare_finally": [
+    {
+      "text": "（占位：spare_finally）",
+      "face": "neutral"
+    }
+  ],
+  "spare_replay": [
+    {
+      "text": "（占位：spare_replay）",
+      "face": "neutral"
+    }
+  ],
+  "execute_p1": [
+    {
+      "text": "（占位：execute_p1）",
+      "face": "neutral"
+    }
+  ],
+  "execute_p2": [
+    {
+      "text": "（占位：execute_p2）",
+      "face": "neutral"
+    }
+  ],
+  "execute_p3": [
+    {
+      "text": "（占位：execute_p3）",
+      "face": "neutral"
+    }
+  ],
+  "gameover_narr": [
+    {
+      "text": "* （占位：gameover_narr）",
+      "face": "neutral"
+    }
+  ],
+  "after_win": [
+    {
+      "text": "（占位：after_win）",
+      "face": "neutral"
+    }
+  ],
+  "after_death": [
+    {
+      "text": "（占位：after_death）",
+      "face": "neutral"
+    }
+  ],
+  "after_bored": [
+    {
+      "text": "（占位：after_bored）",
+      "face": "neutral"
+    }
+  ],
+  "after_quit": [
+    {
+      "text": "（占位：after_quit）",
+      "face": "neutral"
+    }
+  ],
+  "unlock_next": [
+    {
+      "text": "（占位：unlock_next）",
+      "face": "neutral"
+    }
+  ]
+}
