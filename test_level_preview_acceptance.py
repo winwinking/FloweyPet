@@ -80,7 +80,7 @@ def reject(argv):
 # ===================================================================== 1 参数
 a = battle_preview.parse_args([])
 check("默认参数: --mode endless(无尽模式,行为不变)", a.mode == "endless" and (a.difficulty, a.practice, a.god, a.scale, a.seed) == ("normal", "auto", False, 2, None))
-check("默认的关卡参数: level 1、phase/round/difficulty-k 都没给", (a.level, a.phase, a.round, a.difficulty_k) == (1, None, None, None))
+check("默认的关卡参数: level/phase/round/difficulty-k 都没给(不给 --level = 时间线)", (a.level, a.phase, a.round, a.difficulty_k) == (None, None, None, None))
 a = battle_preview.parse_args(["--mode", "levels", "--level", "2", "--phase", "2", "--round", "3", "--difficulty-k", "1.3", "--god", "--seed", "5"])
 check("关卡参数: --mode levels --level 2 --phase 2 --round 3 --difficulty-k 1.3 --god", (a.mode, a.level, a.phase, a.round, a.difficulty_k, a.god, a.seed) == ("levels", 2, 2, 3, 1.3, True, 5))
 check("--difficulty-k 是浮点数,边界 0.7 / 1.3 可以", battle_preview.parse_args(["--difficulty-k", "0.7"]).difficulty_k == 0.7 and battle_preview.parse_args(["--difficulty-k", "1.3"]).difficulty_k == 1.3)
@@ -170,7 +170,7 @@ for _ in range(80):
     if win.ls.phase != phases[-1]:
         phases.append(win.ls.phase)
 check("预览打第 1 关: 开场 -> 第一 -> 第二 -> 第三阶段 -> MERCY 饶恕通关", phases == [1, 2, 3] and win.mode == lw.MODE_END and events[-1] == "clear", str((phases, events)))
-check("通关画面有'下一关'/'回时间线'(灰)/'退出'", win._rows() == [("下一关", True), ("回时间线", False), ("退出", True)])
+check("通关画面有'下一关'/'回时间线'/'退出'", win._rows() == [("下一关", True), ("回时间线", True), ("退出", True)])
 win.close()
 
 # 死亡: 非无敌,把血压到 1 点然后让弹幕打中

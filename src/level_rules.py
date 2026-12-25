@@ -178,6 +178,7 @@ class LevelState(object):
         self.counters = counters if counters is not None else Counters()
         self.deaths_run = 0  # 本关这次挑战的死亡次数(再来一次不清零;换新 LevelState = 新挑战)
         self.k_override = None  # 预览/检查工具用:不为 None 时 difficulty_k() 直接返回它(仍然夹在 0.7~1.3)
+        self.replay = False  # 重打已通关的关(开场 open_replay、饶恕 spare_replay);再来一次不改它
         self._reset_run()
 
     def _reset_run(self):
@@ -248,7 +249,13 @@ class LevelState(object):
             self.round_total = spec.p1_rounds + spec.p2_min_rounds + round_no - 1
 
     def open_outcome(self, returning=False, replay=False):
-        return Outcome(lines=[pick_open_pool(self.level, self.deaths_run, returning, replay)], turn=False)
+        """开一次挑战的开场白:关窗后回来 open_return(死过几次都一样);重打已通关 open_replay;否则 open_first_lvN。
+        (死了点"再来一次"的台词在 restart() 里。)"""
+        if returning:
+            pool = "open_return"
+        else:
+            pool = pick_open_pool(self.level, replay=replay)
+        return Outcome(lines=[pool], turn=False)
 
     def restart(self):
         """死了点"再来一次":本关从头重打(deaths_run 保留),先旁白"* 你充满了决心。",再说开场台词。"""
@@ -368,7 +375,7 @@ class LevelState(object):
                 return Outcome(lines=["mercy_shatter_first"], fx=[("shatter",)])
             return Outcome(lines=["mercy_broken_press"], turn=False)
         self.counters.clears[self.level] += 1
-        return Outcome(lines=[pick_spare_pool(self.level, self.deaths_run)], turn=False, end="clear")
+        return Outcome(lines=[pick_spare_pool(self.level, self.deaths_run, self.replay)], turn=False, end="clear")
 
     # --- 小花的回合 ---
     def difficulty_k(self):

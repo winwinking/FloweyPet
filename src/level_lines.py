@@ -41,6 +41,13 @@ class LevelLines(object):
             log_message("dialogues_levels: 池 %r 不存在或是空的,这一句安静跳过" % (pool,))
         return entry
 
+    def segments_at(self, pool, index):
+        """按序号取池里的第 index 条(从 0 起)并拆成段落;条数不够就退回随机抽。"""
+        entries = self._lines.pools.get(pool) or []
+        if 0 <= index < len(entries):
+            return to_segments(entries[index])
+        return self.segments(pool)
+
     def segments(self, pool):
         """抽一条并拆成段落 [{"text", "face"}, ...](to_segments);缺池返回 []。"""
         entry = self.pick(pool)

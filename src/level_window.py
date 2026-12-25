@@ -13,6 +13,8 @@ D.ARENA_BOX = (62,24,196,172),下面留给 HP 行和按钮。叙述阶段框变�
 代替,小花说话画在窗口内的气泡里,按"字数 x 38ms + 1100ms"自己计时。attached=True 时小花的台词只通过
 said_line 信号一段一段交出去(带具体文字和表情),由调用方说完之后调 say_finished()。
 after_win / after_death / after_bored / after_quit / unlock_next 是关窗以后桌面小花说的话,这里一律不播。
+存档:拿一个 level_save.LevelProgress,关键时刻改它并发 progress_changed(写盘是调用方的事;预览里是内存存档)。
+entry="level" 直接打构造时给的那一关;entry="auto" 按存档决定:教学关 / 直接回到打到一半的那一关 / 时间线画面。
 本模块不知道 PetWindow、AudioManager、stats、config。
 """
 import math
@@ -26,6 +28,7 @@ from PyQt6.QtWidgets import QWidget
 import battle_rules as rules
 import level_data as D
 import level_rules as lr
+import level_save
 from battle_assets import BattleAssets
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
@@ -46,6 +49,8 @@ MODE_ITEM = "item"  # ITEM 子菜单:派
 MODE_DYING = "dying"  # 心碎的动画
 MODE_OVER = "over"  # game over:再来一次 / 退出
 MODE_END = "end"  # 结局画面:腻了(只有退出)/ 通关(下一关 / 回时间线 / 退出)
+MODE_TIMELINE = "timeline"  # 时间线:选第几关
+ROW_MODES = (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END, MODE_TIMELINE)  # 在框里选行的画面
 
 FRAME_MS = 16
 CLICK_GRACE_S = 0.3
@@ -73,7 +78,9 @@ ACT_ROWS = ("* 查看", "* 威胁", "* 调情")
 ITEM_ROWS = ("* 派",)
 OVER_ROWS = ("再来一次", "退出")
 BORED_ROWS = ("退出",)
-CLEAR_ROWS = ("下一关", "回时间线", "退出")  # 回时间线先置灰(第 3 轮才有时间线)
+CLEAR_ROWS = ("下一关", "回时间线", "退出")
+TIMELINE_NARR = "* 时间线"
+END_KINDS = ("over", "bored", "clear", "timeline")  # 这些选项画面上面带一行标题/旁白
 BAR_W = 562  # 攻击条(target.png)宽度,物理像素
 BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
 CURSOR_FLICKER_S = 0.08
@@ -108,10 +115,11 @@ class LevelWindow(QWidget):
     choice_made = pyqtSignal(str)  # 玩家在菜单里选了哪个按钮 fight/act/item/mercy
     fx = pyqtSignal(str, object)  # 演出指令(预览里用占位框演,第 3 轮 PetFx 接这个)
     run_event = pyqtSignal(str, object)  # 流程事件:"death" / "clear" / "bored" / "retry" ...
+    progress_changed = pyqtSignal()  # 存档(self.progress)刚改过,该写盘了
 
     def __init__(self, level=1, scale=2, god=False, seed=None, always_on_top=True, assets=None, battle_assets=None,
                  parent=None, attached=False, sfx_play=None, sfx_stop=None, lines=None, ui_move=None,
-                 ui_select=None, state=None, counters=None):
+                 ui_select=None, state=None, counters=None, progress=None, entry="level"):
         self._pin = always_on_top
         self._attached = bool(attached)
         self._sfx_play = sfx_play
@@ -132,7 +140,16 @@ class LevelWindow(QWidget):
         self._battle_assets = battle_assets if battle_assets is not None else BattleAssets()
         self._lines = lines if lines is not None else LevelLines()
         self._script_rng = random.Random(seed)  # 花样用的 rng(Battle 也用它);难度/绿颗粒用 LevelState 自己的
+        if progress is None:  # 没给存档(测试/直接开某一关):教学已做完、解锁到这一关的内存存档
+            progress = level_save.LevelProgress()
+            progress.data["tutorial"] = level_save.TUTORIAL_DONE
+            progress.data["unlocked"] = level
+        self.progress = progress
+        self._entry = entry
+        if state is None and counters is None:
+            counters = self._counters_from(progress)
         self.ls = state if state is not None else lr.LevelState(level, seed=None if seed is None else seed + 1000, counters=counters)
+        self._pool_index = {}  # 池名 -> 固定取第几条(open_replay 按通关次数)
 
         self.mode = MODE_SCRIPT
         self._started = False
@@ -317,7 +334,7 @@ class LevelWindow(QWidget):
         return any(abs(c - t) > MORPH_EPS for c, t in zip(a.rect(), a.target))
 
     def pause(self, by_focus=False):
-        if self._paused or self.mode == MODE_END:
+        if self._paused or self.mode in (MODE_END, MODE_TIMELINE):
             return
         self._paused = True
         self._paused_by_focus = by_focus
@@ -408,17 +425,78 @@ class LevelWindow(QWidget):
 
     # ------------------------------------------------------------ 流程入口
     def start(self):
-        """开始这一关:开场台词(第一次打 open_first_lvN),然后进玩家回合。只会开始一次。"""
+        """打开关卡模式。只会开始一次。"""
         if self._started:
             return
         self._started = True
-        self._play_outcome(self.ls.open_outcome(), self._enter_menu)
+        if self._entry != "auto":
+            self._begin_run()
+            return
+        kind, level = self.progress.opening()
+        if kind == level_save.OPEN_TUTORIAL:
+            self._enter_tutorial()
+        elif kind == level_save.OPEN_RESUME:
+            self._new_state(level)
+            self._begin_run(returning=True)
+        else:
+            self._enter_timeline()
+
+    # ------------------------------------------------------------ 存档
+    @staticmethod
+    def _counters_from(progress):
+        c = lr.Counters()
+        c.deaths_total = progress.deaths_total
+        c.clears = {n: progress.clear_count(n) for n in D.LEVELS}
+        c.pies_eaten = progress.pies_ever
+        return c
+
+    def _save(self):
+        self.progress_changed.emit()
+
+    def _new_state(self, level):
+        """换一个新的 LevelState(换关/从时间线开挑战),计数沿用。"""
+        seed = None if self._seed is None else self._seed + 1000 + level
+        self.ls = lr.LevelState(level, seed=seed, counters=self.ls.counters)
+
+    def _begin_run(self, returning=False):
+        """开(或回到)当前这一关的挑战:记进存档,开场白,然后进玩家回合。"""
+        level = self.ls.level
+        self.progress.start_run(level)
+        self.ls.deaths_run = self.progress.deaths_run
+        clears = self.progress.clear_count(level)
+        self.ls.replay = clears > 0
+        self._pool_index = {"open_replay": level_save.replay_index(clears)}
+        self._save()
+        self._play_outcome(self.ls.open_outcome(returning=returning, replay=self.ls.replay), self._enter_menu)
+
+    def _enter_tutorial(self):
+        self.progress.finish_tutorial()  # 教学关在下一个提交里接上
+        self._save()
+        self._enter_timeline()
+
+    def _enter_timeline(self):
+        """时间线画面:一行一关,没解锁的置灰,通关过的标 ★ 和次数。"""
+        self._stop_music()
+        self._reset_window_state()
+        self._rows_kind = "timeline"
+        self._row_sel = max(i for i, (_, ok) in enumerate(self._rows()) if ok)
+        self.mode = MODE_TIMELINE
+        self._set_narr(TIMELINE_NARR)
+        self._narr_shown = float(len(self._narr_pages[0]))
+        self.morph_to(TEXT_BOX)
+        self.run_event.emit("timeline", {})
+
+    def _pick_from_timeline(self, level):
+        self._reset_window_state()
+        self._new_state(level)
+        self._begin_run()
 
     # ------------------------------------------------------------ 脚本:一串叙述 / 小花的话
     def _pool_steps(self, pool):
         """台词池 -> 步骤:text 以 * 开头的段落是叙述,其它是小花说的话。缺池/空池 = 空(安静跳过)。"""
         steps = []
-        for seg in self._lines.segments(pool):
+        segs = self._lines.segments_at(pool, self._pool_index[pool]) if pool in self._pool_index else self._lines.segments(pool)
+        for seg in segs:
             if is_narration(seg["text"]):
                 steps.append(("narr", seg["text"]))
             else:
@@ -564,6 +642,8 @@ class LevelWindow(QWidget):
     def _choose_mercy(self):
         out = self.ls.mercy()
         if out.end == "clear":
+            self.progress.record_clear(self.ls.level)
+            self._save()
             self._play_outcome(out, self._enter_clear)
             return
         self._resolve_player(out)
@@ -593,8 +673,15 @@ class LevelWindow(QWidget):
             rows = []
             if self.ls.level < max(D.LEVELS):
                 rows.append((CLEAR_ROWS[0], True))
-            rows.append((CLEAR_ROWS[1], False))
+            rows.append((CLEAR_ROWS[1], True))
             rows.append((CLEAR_ROWS[2], True))
+            return rows
+        if k == "timeline":
+            rows = []
+            for n in sorted(D.LEVELS):
+                clears = self.progress.clear_count(n)
+                label = "第 %d 关" % n + ("  ★ %d" % clears if clears else "")
+                rows.append((label, n <= max(1, self.progress.unlocked)))
             return rows
         return []
 
@@ -639,13 +726,21 @@ class LevelWindow(QWidget):
             self._rows_kind = None
             self._resolve_player(out)
         elif k == "item":
+            had = self.ls.pie
             out = self.ls.item()
+            if self.ls.pie < had:
+                self.progress.record_pie()
+                self._save()
             self._rows_kind = None
             self._resolve_player(out)
         elif label == "再来一次":
             self._retry()
+        elif k == "timeline":
+            self._pick_from_timeline(i + 1)
         elif label == "下一关":
             self._next_level()
+        elif label == "回时间线":
+            self._enter_timeline()
         elif label == "退出":
             self.close()
 
@@ -657,6 +752,8 @@ class LevelWindow(QWidget):
     def _choose_fight(self):
         out = self.ls.fight_start()
         if out is not None:  # 第 8 刀:腻了结局
+            self.progress.leave_run()
+            self._save()
             self._play_outcome(out, self._enter_bored)
             return
         self.mode = MODE_BAR
@@ -788,6 +885,8 @@ class LevelWindow(QWidget):
         self._battle.inp.clear()
         self._apply_cursor()
         out = self.ls.on_death()
+        self.progress.record_death()
+        self._save()
         self.run_event.emit("death", {"phase": self.ls.phase, "deaths_run": self.ls.deaths_run,
                                       "deaths_total": self.ls.counters.deaths_total, "level": self.ls.level})
         steps = [("pause", DEATH_HOLD_S)] + self._outcome_steps(out)
@@ -861,21 +960,21 @@ class LevelWindow(QWidget):
         self._stop_music()
         self._reset_window_state()
         out = self.ls.restart()
+        self.progress.retry()
+        self._save()
         self.run_event.emit("retry", {"level": self.ls.level, "deaths_run": self.ls.deaths_run})
         self._play_outcome(out, self._enter_menu)
 
     def _next_level(self):
-        """通关后"下一关":预览里直接开下一关(同一个窗口、同一份计数)。"""
+        """通关后"下一关":同一个窗口、同一份计数直接开下一关。"""
         nxt = self.ls.level + 1
         if nxt not in D.LEVELS:
             return
-        counters = self.ls.counters
         self._stop_music()
         self._reset_window_state()
-        self.ls = lr.LevelState(nxt, seed=None if self._seed is None else self._seed + 1000 + nxt, counters=counters)
-        self._started = False
+        self._new_state(nxt)
         self.run_event.emit("next", {"level": nxt})
-        self.start()
+        self._begin_run()
 
     def _enter_bored(self):
         """第 8 刀:腻了结局。不算赢、不解锁、不算死亡,结束画面只有"退出"。"""
@@ -1004,7 +1103,7 @@ class LevelWindow(QWidget):
                 self._bar_stop(lr.cursor_x(self._bar["t"], BAR_W))
             event.accept()
             return
-        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+        if self.mode in ROW_MODES:
             if key in KEY_UP or key in KEY_LEFT:
                 self._move_row(-1)
             elif key in KEY_DOWN or key in KEY_RIGHT:
@@ -1052,7 +1151,7 @@ class LevelWindow(QWidget):
         if hover != self._hover_close:
             self._hover_close = hover
             self.update()
-        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END) and not self._paused:
+        if self.mode in ROW_MODES and not self._paused:
             for i, r in enumerate(self._row_rects()):
                 if r.contains(QPointF(x, y)) and i != self._row_sel and self._rows()[i][1]:
                     self._row_sel = i
@@ -1089,7 +1188,7 @@ class LevelWindow(QWidget):
             self._ui("select")
             self.close()
             return
-        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+        if self.mode in ROW_MODES:
             for i, r in enumerate(self._row_rects()):
                 if r.contains(pt):
                     if self._rows()[i][1]:  # 置灰的行点了没反应(也不选中)
@@ -1171,7 +1270,9 @@ class LevelWindow(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.scale(SCALE, SCALE)
-        self._draw_status(p)
+        fighting = self._in_fight_view()
+        if fighting:
+            self._draw_status(p)
         bx, by, bw, bh = [int(round(v)) for v in self._cur_arena_rect()]
         white = QColor(WHITE)
         p.fillRect(bx - 3, by - 3, bw + 6, 3, white)
@@ -1179,13 +1280,18 @@ class LevelWindow(QWidget):
         p.fillRect(bx - 3, by - 3, 3, bh + 6, white)
         p.fillRect(bx + bw, by - 3, 3, bh + 6, white)
         self._draw_box_content(p, bx, by, bw, bh)
-        self._draw_buttons(p)
-        if not self._attached:
+        if fighting:
+            self._draw_buttons(p)
+        if fighting and not self._attached:
             self._draw_flowey_placeholder(p)
         self._draw_overlay(p)
         self._draw_close(p)
         p.end()
         return img
+
+    def _in_fight_view(self):
+        """要不要画 LV/HP 行、按钮、预览里的小花占位框(时间线画面上都没有)。"""
+        return self._rows_kind != "timeline"
 
     def _cur_arena_rect(self):
         """画的那个框:一波弹幕进行中是 Battle 自己的框(会缩),其余时候是窗口自己的框(叙述/变形)。"""
@@ -1219,7 +1325,7 @@ class LevelWindow(QWidget):
         if self.mode == MODE_BAR and self._bar is not None:
             self._draw_bar(p, bx, by)
             return
-        if self._rows_kind is not None and self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+        if self._rows_kind is not None and self.mode in ROW_MODES:
             self._draw_rows(p, bx, by, bw, bh)
             return
         if self._narr_pages:
@@ -1232,7 +1338,7 @@ class LevelWindow(QWidget):
 
     def _draw_rows(self, p, bx, by, bw, bh):
         """子菜单/结束画面的选项行(选中的前面放红心);结束类画面上面先放一行旁白。"""
-        if self._rows_kind in ("over", "bored", "clear") and self._narr_pages:
+        if self._rows_kind in END_KINDS and self._narr_pages:
             first = self._narr_pages[0].split("\n")[0]
             self._text(p, first, bx + 12, by + 16, FS, WHITE)
         for i, ((label, enabled), r) in enumerate(zip(self._rows(), self._row_rects())):
