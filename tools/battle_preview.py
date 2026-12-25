@@ -8,6 +8,7 @@
 关卡模式(时间线,回合制;固定 scale=2):
     python tools/battle_preview.py --mode levels                    # 时间线(内存存档:教学已做完、解锁第 1 关)
     python tools/battle_preview.py --mode levels --fresh            # 全新内存存档(先打教学)
+    python tools/battle_preview.py --mode levels --tutorial         # 直接打教学关
     python tools/battle_preview.py --mode levels --level 1          # 直接进第 1 关
     python tools/battle_preview.py --mode levels --level 2 --god    # 无敌看第 2 关
     python tools/battle_preview.py --mode levels --level 1 --phase 2 --round 3 --difficulty-k 1.3
@@ -53,6 +54,7 @@ def parse_args(argv=None):
     ap.add_argument("--mode", choices=["endless", "levels"], default="endless", help="endless = 躲颗粒无尽模式(默认);levels = 关卡模式(时间线)")
     ap.add_argument("--level", type=int, choices=[1, 2, 3], default=None, help="levels 模式:直接进第几关(不给 = 时间线)")
     ap.add_argument("--fresh", action="store_true", help="levels 模式:内存里用全新存档(从教学关开始)")
+    ap.add_argument("--tutorial", action="store_true", help="levels 模式:直接打教学关")
     ap.add_argument("--phase", type=int, choices=[1, 2, 3], default=None, help="levels 模式:直接跳到第几阶段(1 装友善 / 2 撕破脸 / 3 动摇)")
     ap.add_argument("--round", type=_positive_int, default=None, dest="round", help="levels 模式:跳到该阶段的第几回合(>=1)")
     ap.add_argument("--difficulty-k", type=_k_value, default=None, dest="difficulty_k", help="levels 模式:强制难度系数(0.7~1.3)")
@@ -68,10 +70,10 @@ def make_level_window(args, sfx=None):
     from level_lines import LevelLines
     from level_window import LevelWindow
 
-    direct = any(v is not None for v in (args.level, args.phase, args.round, args.difficulty_k))
+    direct = not args.tutorial and any(v is not None for v in (args.level, args.phase, args.round, args.difficulty_k))
     level = args.level or 1
     progress = level_save.LevelProgress()
-    if direct or not args.fresh:
+    if direct or not (args.fresh or args.tutorial):
         progress.data["tutorial"] = level_save.TUTORIAL_DONE
         progress.data["unlocked"] = level
     state = None

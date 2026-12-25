@@ -29,6 +29,7 @@ import battle_rules as rules
 import level_data as D
 import level_rules as lr
 import level_save
+import level_tutorial
 from battle_assets import BattleAssets
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
@@ -78,9 +79,10 @@ ACT_ROWS = ("* 查看", "* 威胁", "* 调情")
 ITEM_ROWS = ("* 派",)
 OVER_ROWS = ("再来一次", "退出")
 BORED_ROWS = ("退出",)
+TUT_OVER_ROWS = ("回时间线", "退出")  # 教学关死了
 CLEAR_ROWS = ("下一关", "回时间线", "退出")
 TIMELINE_NARR = "* 时间线"
-END_KINDS = ("over", "bored", "clear", "timeline")  # 这些选项画面上面带一行标题/旁白
+END_KINDS = ("over", "bored", "clear", "timeline", "tut_over")  # 这些选项画面上面带一行标题/旁白
 BAR_W = 562  # 攻击条(target.png)宽度,物理像素
 BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
 CURSOR_FLICKER_S = 0.08
@@ -196,6 +198,11 @@ class LevelWindow(QWidget):
         self._shatter = None
         self._mercy_hold_normal = False  # 碎裂动画还没演之前,按钮先保持完好的样子
         self._shard_rng = random.Random(0)
+
+        # 教学关:不为 None = 正在教学(值是当前这一波:level_tutorial.PELLET1 / PELLET2 / RING)
+        self._tut = None
+        self._hp_override = None  # 不为 None 时 HP 行显示它(教学关被撞:台词说到一半血条才归零)
+        self._after_dying = None  # 碎心动画放完之后做什么(None = game over 画面)
 
         # 一波弹幕
         self._battle = None
@@ -469,10 +476,77 @@ class LevelWindow(QWidget):
         self._save()
         self._play_outcome(self.ls.open_outcome(returning=returning, replay=self.ls.replay), self._enter_menu)
 
+    # ------------------------------------------------------------ 教学关
     def _enter_tutorial(self):
-        self.progress.finish_tutorial()  # 教学关在下一个提交里接上
+        """教学关(上次没做完就关了 = 直接上圈)。没有按钮,不计死亡。"""
+        resume = self.progress.tutorial == level_save.TUTORIAL_MIDWAY
+        self.progress.begin_tutorial()
         self._save()
-        self._enter_timeline()
+        pool, wave = level_tutorial.opening(resume)
+        self._tut = wave
+        self.run_event.emit("tutorial", {"resume": resume})
+        self._run(self._pool_steps(pool), lambda: self._tut_morph(wave))
+
+    def _tut_morph(self, wave):
+        self._tut = wave
+        self.mode = MODE_MORPH
+        self.morph_to(ARENA_BOX, lambda: self._tut_begin(wave))
+
+    def _tut_begin(self, wave):
+        self._battle = level_tutorial.make_battle(wave, self._script_rng, arena_box=ARENA_BOX, god=self._god)
+        self._battle.start()
+        self._keys.clear()
+        self.mode = MODE_WAVE
+        self._apply_cursor()
+
+    def _tut_finished(self):
+        """教学关有结局了:马上记进存档(之后台词播到一半关窗也不会再来一遍)。"""
+        self.progress.finish_tutorial()
+        self._save()
+
+    def _tut_hit(self):
+        """被打中(一下归零):定住、碎心图。颗粒 -> tut_hit 然后进第一关;圈 -> 心碎、tut_ring_death、game over。"""
+        nxt = level_tutorial.after_wave(self._tut, True)
+        snap = self._battle.snapshot()
+        self._dying = {"pos": (snap.soul_x, snap.soul_y), "stage": "crack", "t": 0.0, "shards": []}
+        self._keys.clear()
+        self._battle.inp.clear()
+        self._apply_cursor()
+        self._tut_finished()
+        hold = [("pause", DEATH_HOLD_S)]
+        if nxt.end == level_tutorial.END_OVER:
+            self._after_dying = lambda: self._run(self._pool_steps(nxt.pool), self._enter_over)
+            self._run(hold, self._death_shatter)
+            return
+        steps = self._pool_steps(nxt.pool)
+        # 血条:第一段话说完才归零
+        self._hp_override = level_tutorial.HP
+        first_say = next((i for i, s in enumerate(steps) if s[0] == "say"), -1)
+        steps.insert(first_say + 1, ("call", self._tut_drop_hp))
+        self._run(hold + steps, self._tut_to_level1)
+
+    def _tut_drop_hp(self):
+        self._hp_override = None
+
+    def _tut_dodged(self):
+        """这一波放完没被打中:下一波,或者(钻出了圈)进第一关。"""
+        nxt = level_tutorial.after_wave(self._tut, False)
+        arena = self._battle.arena.rect()
+        self._battle = None
+        self._keys.clear()
+        self._set_arena_rect(arena)
+        self.morph_to(TEXT_BOX)
+        self._apply_cursor()
+        if nxt.wave is not None:
+            self._run(self._pool_steps(nxt.pool), lambda: self._tut_morph(nxt.wave))
+            return
+        self._tut_finished()
+        self._run(self._pool_steps(nxt.pool), self._tut_to_level1)
+
+    def _tut_to_level1(self):
+        self._reset_window_state()
+        self._new_state(1)
+        self._begin_run()
 
     def _enter_timeline(self):
         """时间线画面:一行一关,没解锁的置灰,通关过的标 ★ 和次数。"""
@@ -669,6 +743,8 @@ class LevelWindow(QWidget):
             return [(r, True) for r in OVER_ROWS]
         if k == "bored":
             return [(r, True) for r in BORED_ROWS]
+        if k == "tut_over":
+            return [(r, True) for r in TUT_OVER_ROWS]
         if k == "clear":
             rows = []
             if self.ls.level < max(D.LEVELS):
@@ -844,9 +920,15 @@ class LevelWindow(QWidget):
         elif k == rules.EV_SOUL_BLUE:
             self._sfx("soul_blue_fall")
         elif k == rules.EV_DEATH:
-            self._on_death(e.data)
+            if self._tut is not None:
+                self._tut_hit()
+            else:
+                self._on_death(e.data)
         elif k == "wave_end":
-            self._end_wave(e.data)
+            if self._tut is not None:
+                self._tut_dodged()
+            else:
+                self._end_wave(e.data)
         # Battle 自己发的 say 事件(start/hit/death...)一律忽略:关卡台词只由关卡层决定
 
     def _say_now(self, pool):
@@ -913,7 +995,11 @@ class LevelWindow(QWidget):
             s["x"] += s["vx"] * dt
             s["y"] += s["vy"] * dt
         if d["t"] >= DEATH_SHARD_S:
-            self._enter_over()
+            after, self._after_dying = self._after_dying, None
+            if after is not None:
+                after()
+            else:
+                self._enter_over()
 
     def _show_rows(self, kind, mode, pool):
         """结束类画面:叙述框里放一句旁白(池 pool 的第一条叙述),下面是选项。"""
@@ -934,11 +1020,14 @@ class LevelWindow(QWidget):
         self._dying = None
         self._sfx("gameover")
         self.morph_to(TEXT_BOX)
-        self._show_rows("over", MODE_OVER, "gameover_narr")
+        self._show_rows("tut_over" if self._tut is not None else "over", MODE_OVER, "gameover_narr")
         self.run_event.emit("over", {"level": self.ls.level})
 
     def _reset_window_state(self):
-        """再来一次 / 下一关:窗口这边的演出、弹幕、计时全部清掉。"""
+        """再来一次 / 下一关 / 换画面:窗口这边的演出、弹幕、计时全部清掉。"""
+        self._tut = None
+        self._hp_override = None
+        self._after_dying = None
         self._battle = None
         self._plan = None
         self._dying = None
@@ -1280,7 +1369,7 @@ class LevelWindow(QWidget):
         p.fillRect(bx - 3, by - 3, 3, bh + 6, white)
         p.fillRect(bx + bw, by - 3, 3, bh + 6, white)
         self._draw_box_content(p, bx, by, bw, bh)
-        if fighting:
+        if fighting and self._tut is None:
             self._draw_buttons(p)
         if fighting and not self._attached:
             self._draw_flowey_placeholder(p)
@@ -1300,6 +1389,8 @@ class LevelWindow(QWidget):
         return self._arena.rect()
 
     def _shown_hp(self):
+        if self._hp_override is not None:
+            return self._hp_override
         return self._battle.hp if self._battle is not None else self.ls.hp
 
     def _draw_status(self, p):
