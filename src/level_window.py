@@ -40,7 +40,11 @@ MODE_MENU = "menu"  # 玩家回合:四个按钮
 MODE_BAR = "bar"  # FIGHT:攻击条
 MODE_MORPH = "morph"  # 文本框变形成弹幕框
 MODE_WAVE = "wave"  # 小花的回合:一波弹幕
-MODE_END = "end"
+MODE_ACT = "act"  # ACT 子菜单:查看 / 威胁 / 调情
+MODE_ITEM = "item"  # ITEM 子菜单:派
+MODE_DYING = "dying"  # 心碎的动画
+MODE_OVER = "over"  # game over:再来一次 / 退出
+MODE_END = "end"  # 结局画面:腻了(只有退出)/ 通关(下一关 / 回时间线 / 退出)
 
 FRAME_MS = 16
 CLICK_GRACE_S = 0.3
@@ -60,6 +64,15 @@ BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
 NARR_LINES = 4  # 文本框一页最多几行
+DEATH_HOLD_S = 0.8  # 致命一击之后碎心图停多久(之后是处决台词)
+DEATH_SHARD_S = 1.4  # 碎片飞散多久
+SHARD_GRAVITY = 260.0
+SHATTER_S = 1.2  # MERCY 按钮碎裂动画
+ACT_ROWS = ("* 查看", "* 威胁", "* 调情")
+ITEM_ROWS = ("* 派",)
+OVER_ROWS = ("再来一次", "退出")
+BORED_ROWS = ("退出",)
+CLEAR_ROWS = ("下一关", "回时间线", "退出")  # 回时间线先置灰(第 3 轮才有时间线)
 BAR_W = 562  # 攻击条(target.png)宽度,物理像素
 BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
 CURSOR_FLICKER_S = 0.08
@@ -157,6 +170,14 @@ class LevelWindow(QWidget):
 
         # FIGHT 攻击条
         self._bar = None
+
+        # 子菜单 / 结束画面的选项、死亡动画、MERCY 碎裂
+        self._row_sel = 0
+        self._rows_kind = None  # "act" | "item" | "over" | "bored" | "clear"
+        self._dying = None
+        self._shatter = None
+        self._mercy_hold_normal = False  # 碎裂动画还没演之前,按钮先保持完好的样子
+        self._shard_rng = random.Random(0)
 
         # 一波弹幕
         self._battle = None
@@ -350,6 +371,9 @@ class LevelWindow(QWidget):
             pfx["burrow"] = {"t": 0.0, "dur": 1.1}
         elif name == "heal":
             self._sfx("heal")
+        elif name == "shatter":
+            self._shatter = {"t": 0.0}
+            self._sfx("heart_shatter")
 
     def _advance_pfx(self, dt):
         pfx = self._pfx
@@ -416,6 +440,8 @@ class LevelWindow(QWidget):
         return steps
 
     def _play_outcome(self, outcome, then):
+        if any(f[0] == "shatter" for f in outcome.fx):
+            self._mercy_hold_normal = True  # LevelState 里已经"碎了",但画面要等碎裂动画演到那一步
         self._run(self._outcome_steps(outcome), then)
 
     def _run(self, steps, then):
@@ -516,7 +542,7 @@ class LevelWindow(QWidget):
 
     def _button_state(self, name):
         """按钮外观:("normal"|"broken")。MERCY 在第二阶段点碎之后是 broken(第 7 提交);其它按钮不会碎。"""
-        if name == "mercy" and self.ls.mercy_look == "broken":
+        if name == "mercy" and self.ls.mercy_look == "broken" and not self._mercy_hold_normal and self._shatter is None:
             return True
         return False
 
@@ -529,6 +555,105 @@ class LevelWindow(QWidget):
             handler()
 
     # ------------------------------------------------------------ FIGHT:攻击条
+    def _choose_act(self):
+        self._open_rows("act")
+
+    def _choose_item(self):
+        self._open_rows("item")
+
+    def _choose_mercy(self):
+        out = self.ls.mercy()
+        if out.end == "clear":
+            self._play_outcome(out, self._enter_clear)
+            return
+        self._resolve_player(out)
+
+    def _resolve_player(self, out):
+        """玩家这一选择的结果播完:用掉回合 -> 小花出手;没用掉 -> 回到玩家回合。"""
+        self._play_outcome(out, self._enemy_turn if out.turn else self._enter_menu)
+
+    def _open_rows(self, kind):
+        self.mode = MODE_ACT if kind == "act" else MODE_ITEM
+        self._rows_kind = kind
+        self._row_sel = 0
+        self._set_narr("")
+
+    def _rows(self):
+        """当前画面上的可选行:[(标签, 是否可选)]。"""
+        k = self._rows_kind
+        if k == "act":
+            return [(r, True) for r in ACT_ROWS]
+        if k == "item":
+            return [(r, True) for r in ITEM_ROWS]
+        if k == "over":
+            return [(r, True) for r in OVER_ROWS]
+        if k == "bored":
+            return [(r, True) for r in BORED_ROWS]
+        if k == "clear":
+            rows = []
+            if self.ls.level < max(D.LEVELS):
+                rows.append((CLEAR_ROWS[0], True))
+            rows.append((CLEAR_ROWS[1], False))
+            rows.append((CLEAR_ROWS[2], True))
+            return rows
+        return []
+
+    def _row_rects(self):
+        bx, by, bw, bh = TEXT_BOX
+        rows = self._rows()
+        if self._rows_kind in ("act", "item"):
+            return [QRectF(bx + 30, by + 8 + i * 19, 150, 17) for i in range(len(rows))]
+        return [QRectF(bx + 84, by + 26 + i * 15, 120, 14) for i in range(len(rows))]
+
+    def _move_row(self, delta):
+        rows = self._rows()
+        if not rows:
+            return
+        before = self._row_sel
+        i = self._row_sel
+        for _ in range(len(rows)):  # 跳过置灰的行
+            i = (i + delta) % len(rows)
+            if rows[i][1]:
+                break
+        self._row_sel = i
+        if self._row_sel != before:
+            self._ui("move")
+        self.update()
+
+    def _confirm_row(self, i=None):
+        rows = self._rows()
+        i = self._row_sel if i is None else i
+        if not (0 <= i < len(rows)) or not rows[i][1]:
+            return
+        label = rows[i][0]
+        k = self._rows_kind
+        self._ui("select")
+        if k == "act":
+            ls = self.ls
+            if i == 0:
+                out = ls.act_check(has_pool=self._lines.has)
+            elif i == 1:
+                out = ls.act_threat()
+            else:
+                out = ls.act_flirt()
+            self._rows_kind = None
+            self._resolve_player(out)
+        elif k == "item":
+            out = self.ls.item()
+            self._rows_kind = None
+            self._resolve_player(out)
+        elif label == "再来一次":
+            self._retry()
+        elif label == "下一关":
+            self._next_level()
+        elif label == "退出":
+            self.close()
+
+    def _cancel_rows(self):
+        if self._rows_kind in ("act", "item"):
+            self._rows_kind = None
+            self._enter_menu()
+
     def _choose_fight(self):
         out = self.ls.fight_start()
         if out is not None:  # 第 8 刀:腻了结局
@@ -655,13 +780,117 @@ class LevelWindow(QWidget):
         self._run(steps, self._enter_menu)
 
     def _on_death(self, data):
-        """致命一击(死亡流程在后面的提交里接)。"""
-        self.run_event.emit("death", dict(data))
+        """致命一击(heart_crack 已经在 hit 事件里响过):画面定住、碎心图停一下 -> 处决台词 execute_pN ->
+        心碎(heart_shatter)-> game over(gameover.wav)-> 叙述框 gameover_narr + 选项。"""
+        snap = self._battle.snapshot()
+        self._dying = {"pos": (snap.soul_x, snap.soul_y), "stage": "crack", "t": 0.0, "shards": []}
+        self._keys.clear()
+        self._battle.inp.clear()
+        self._apply_cursor()
+        out = self.ls.on_death()
+        self.run_event.emit("death", {"phase": self.ls.phase, "deaths_run": self.ls.deaths_run,
+                                      "deaths_total": self.ls.counters.deaths_total, "level": self.ls.level})
+        steps = [("pause", DEATH_HOLD_S)] + self._outcome_steps(out)
+        self._run(steps, self._death_shatter)
+
+    def _death_shatter(self):
+        self.mode = MODE_DYING
+        self._dying["stage"] = "shatter"
+        self._dying["t"] = 0.0
+        x, y = self._dying["pos"]
+        self._dying["shards"] = [
+            {"i": i, "x": x, "y": y, "vx": self._shard_rng.uniform(-80.0, 80.0), "vy": self._shard_rng.uniform(-130.0, -40.0)}
+            for i in range(len(self._battle_assets.shards))
+        ]
+        self._sfx("heart_shatter")
+
+    def _advance_dying(self, dt):
+        d = self._dying
+        if d is None:
+            return
+        d["t"] += dt
+        for s in d["shards"]:
+            s["vy"] += SHARD_GRAVITY * dt
+            s["x"] += s["vx"] * dt
+            s["y"] += s["vy"] * dt
+        if d["t"] >= DEATH_SHARD_S:
+            self._enter_over()
+
+    def _show_rows(self, kind, mode, pool):
+        """结束类画面:叙述框里放一句旁白(池 pool 的第一条叙述),下面是选项。"""
+        self._rows_kind = kind
+        self._row_sel = next((i for i, (_, ok) in enumerate(self._rows()) if ok), 0)  # 第一个能选的行
+        self.mode = mode
+        text = ""
+        for s in self._lines.segments(pool) if pool else []:
+            if is_narration(s["text"]):
+                text = s["text"]
+                break
+        self._set_narr(text)
+
+    def _enter_over(self):
+        if self._battle is not None:
+            self._set_arena_rect(self._battle.arena.rect())
+        self._battle = None
+        self._dying = None
+        self._sfx("gameover")
+        self.morph_to(TEXT_BOX)
+        self._show_rows("over", MODE_OVER, "gameover_narr")
+        self.run_event.emit("over", {"level": self.ls.level})
+
+    def _reset_window_state(self):
+        """再来一次 / 下一关:窗口这边的演出、弹幕、计时全部清掉。"""
+        self._battle = None
+        self._plan = None
+        self._dying = None
+        self._shatter = None
+        self._mercy_hold_normal = False
+        self._bar = None
+        self._rows_kind = None
+        self._bubble = None
+        self._flowey_face = "neutral"
+        self._pfx = self._new_pfx()
+        self._show_flowey_hp = False
+        self._keys.clear()
+        self._hit_cd = 0.0
+        self._set_arena_rect(TEXT_BOX)
+        self._apply_cursor()
+
+    def _retry(self):
+        """再来一次 = 本关从头重打:旁白"* 你充满了决心。" + 开场台词(死 1、2 次 open_retry,3 次以上 open_retry_many)。"""
+        self._stop_music()
+        self._reset_window_state()
+        out = self.ls.restart()
+        self.run_event.emit("retry", {"level": self.ls.level, "deaths_run": self.ls.deaths_run})
+        self._play_outcome(out, self._enter_menu)
+
+    def _next_level(self):
+        """通关后"下一关":预览里直接开下一关(同一个窗口、同一份计数)。"""
+        nxt = self.ls.level + 1
+        if nxt not in D.LEVELS:
+            return
+        counters = self.ls.counters
+        self._stop_music()
+        self._reset_window_state()
+        self.ls = lr.LevelState(nxt, seed=None if self._seed is None else self._seed + 1000 + nxt, counters=counters)
+        self._started = False
+        self.run_event.emit("next", {"level": nxt})
+        self.start()
 
     def _enter_bored(self):
-        """第 8 刀:腻了结局(结束画面在后面的提交里接)。"""
-        self.mode = MODE_END
-        self.run_event.emit("bored", {})
+        """第 8 刀:腻了结局。不算赢、不解锁、不算死亡,结束画面只有"退出"。"""
+        self._show_flowey_hp = False
+        self._show_rows("bored", MODE_END, "after_bored")
+        self.run_event.emit("bored", {"level": self.ls.level})
+
+    def _enter_clear(self):
+        """通关(第三阶段点了 MERCY,饶恕台词已经播完):通关旁白 + (没到最后一关)解锁提示,然后是选项。"""
+        steps = self._pool_steps("after_win")
+        if self.ls.level < max(D.LEVELS):
+            steps += self._pool_steps("unlock_next")
+        self.run_event.emit("clear", {"level": self.ls.level, "deaths_run": self.ls.deaths_run,
+                                      "clears": self.ls.counters.clears[self.ls.level]})
+        self._run(steps, lambda: self._show_rows("clear", MODE_END, None))
 
     def _move_selection(self, delta):
         n = len(BUTTON_NAMES)
@@ -686,10 +915,17 @@ class LevelWindow(QWidget):
         dt = min(dt, rules.MAX_DT * 4)  # 卡住一下不要一步跳太多
         self._advance_pfx(dt)
         self._advance_arena(dt)
+        if self._shatter is not None:
+            self._shatter["t"] += dt
+            if self._shatter["t"] >= SHATTER_S:
+                self._shatter = None
+                self._mercy_hold_normal = False
         if self.mode == MODE_WAVE:
             self._advance_wave(dt)
         elif self.mode == MODE_BAR:
             self._advance_bar(dt)
+        elif self.mode == MODE_DYING:
+            self._advance_dying(dt)
         self._advance_narr(dt)
         self._advance_wait(dt)
         if self._bubble is not None:
@@ -771,6 +1007,17 @@ class LevelWindow(QWidget):
                 self._bar_stop(lr.cursor_x(self._bar["t"], BAR_W))
             event.accept()
             return
+        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+            if key in KEY_UP or key in KEY_LEFT:
+                self._move_row(-1)
+            elif key in KEY_DOWN or key in KEY_RIGHT:
+                self._move_row(1)
+            elif key in KEY_OK:
+                self._confirm_row()
+            elif key in KEY_CANCEL:
+                self._cancel_rows()
+            event.accept()
+            return
         if self.mode == MODE_MENU:
             if key in KEY_LEFT or key in KEY_UP:
                 self._move_selection(-1)
@@ -808,6 +1055,13 @@ class LevelWindow(QWidget):
         if hover != self._hover_close:
             self._hover_close = hover
             self.update()
+        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END) and not self._paused:
+            for i, r in enumerate(self._row_rects()):
+                if r.contains(QPointF(x, y)) and i != self._row_sel and self._rows()[i][1]:
+                    self._row_sel = i
+                    self._ui("move")
+                    self.update()
+                    break
         if self.mode == MODE_MENU and not self._paused:
             for i in range(len(BUTTON_NAMES)):
                 if self._button_rect(i).contains(QPointF(x, y)) and i != self._sel:
@@ -837,6 +1091,14 @@ class LevelWindow(QWidget):
         if self._close_rect().contains(pt):
             self._ui("select")
             self.close()
+            return
+        if self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+            for i, r in enumerate(self._row_rects()):
+                if r.contains(pt):
+                    if self._rows()[i][1]:  # 置灰的行点了没反应(也不选中)
+                        self._row_sel = i
+                        self._confirm_row(i)
+                    return
             return
         if self.mode == MODE_MENU:
             for i in range(len(BUTTON_NAMES)):
@@ -960,6 +1222,9 @@ class LevelWindow(QWidget):
         if self.mode == MODE_BAR and self._bar is not None:
             self._draw_bar(p, bx, by)
             return
+        if self._rows_kind is not None and self.mode in (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END):
+            self._draw_rows(p, bx, by, bw, bh)
+            return
         if self._narr_pages:
             page = self._narr_pages[self._narr_page]
             shown = page[: int(self._narr_shown)]
@@ -967,6 +1232,17 @@ class LevelWindow(QWidget):
                 self._text(p, line, bx + 12, by + 18 + i * 15, FS, WHITE)
             if self._narr_complete() and self.mode == MODE_SCRIPT and self._wait == "ok":
                 self._text(p, "▼", bx + bw - 14, by + bh - 6, FS, MUTED)
+
+    def _draw_rows(self, p, bx, by, bw, bh):
+        """子菜单/结束画面的选项行(选中的前面放红心);结束类画面上面先放一行旁白。"""
+        if self._rows_kind in ("over", "bored", "clear") and self._narr_pages:
+            first = self._narr_pages[0].split("\n")[0]
+            self._text(p, first, bx + 12, by + 16, FS, WHITE)
+        for i, ((label, enabled), r) in enumerate(zip(self._rows(), self._row_rects())):
+            color = WHITE if enabled else "#505050"
+            self._text(p, label, r.x() + 4, r.y() + 13, FS, color)
+            if i == self._row_sel and enabled:
+                self._phys_image(p, self._battle_assets.heart, int((r.x() - 14) * SCALE), int((r.y() + 1) * SCALE))
 
     def _draw_bar(self, p, bx, by):
         """攻击条:target.png 贴在文本框正中(物理像素 1x),光标从左走到右。"""
@@ -1016,14 +1292,30 @@ class LevelWindow(QWidget):
             p.restore()
 
     def _draw_soul(self, p, snap):
+        if self._dying is not None:
+            self._draw_dying(p)
+            return
         if snap.iframe > 0 and int(math.floor(snap.iframe * 12)) % 2 == 0:
             return
         img = self._battle_assets.heart_blue if snap.blue else self._battle_assets.heart
         p.drawImage(QPoint(int(round(snap.soul_x - 8)), int(round(snap.soul_y - 8))), img)
 
+    def _draw_dying(self, p):
+        a = self._battle_assets
+        d = self._dying
+        if d["stage"] == "crack":
+            x, y = d["pos"]
+            p.drawImage(QPoint(int(round(x - 10)), int(round(y - 8))), a.heart_broken)
+        else:
+            for s in d["shards"]:
+                p.drawImage(QPoint(int(round(s["x"] - 5)), int(round(s["y"] - 5))), a.shards[s["i"]])
+
     def _draw_buttons(self, p):
         a = self._assets
         for i, name in enumerate(BUTTON_NAMES):
+            if name == "mercy" and self._shatter is not None:
+                self._draw_shatter(p, BTN_PHYS_X[i], BTN_PHYS_Y)
+                continue
             selected = self.mode == MODE_MENU and i == self._sel
             broken = self._button_state(name)
             img = a.button(name, selected=selected, broken=broken)
@@ -1034,6 +1326,16 @@ class LevelWindow(QWidget):
             self._phys_image(p, img, x, y)
             if selected:  # 选中的按钮左边那块空白位置放红心(物理 16x16)
                 self._phys_image(p, self._battle_assets.heart, BTN_PHYS_X[i] + 12, BTN_PHYS_Y + 13)
+
+    def _draw_shatter(self, p, x0, y0):
+        """MERCY 按钮碎成 11 片:每片带着自己的速度飞开(物理像素),受重力往下掉。"""
+        t = self._shatter["t"]
+        for i, s in enumerate(self._assets.mercy_shards):
+            vx = (i - 5) * 26.0
+            vy = -90.0 + (i % 4) * 22.0
+            dx = vx * t
+            dy = vy * t + 0.5 * 600.0 * t * t
+            self._phys_image(p, s, int(x0 + dx), int(y0 + dy))
 
     def _draw_flowey_placeholder(self, p):
         """预览:窗口下方的小花占位框 + 气泡(桌面上的真小花第 3 轮才接)。"""
