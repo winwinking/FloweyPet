@@ -741,6 +741,7 @@ class Battle(object):
         self.over = False
         self.el = 0.0
         self.hp = int(hp) if hp is not None else self.max_hp
+        self.hit_count = 0  # 实际扣过血的次数(关卡模式数"完美回合"用;无敌期内/god 不算)
         self.iframe = 0.0
         self.hit_line_cd = 0.0
         self.milestones = list(MILESTONES) if self.endless else []
@@ -839,6 +840,7 @@ class Battle(object):
         if self.iframe > 0 or self.god:
             return False
         self.hp = max(0, self.hp - self.diff["dmg"])
+        self.hit_count += 1
         self.iframe = self.iframe_s
         fatal = self.hp <= 0
         self.emit(EV_HIT, damage=self.diff["dmg"], hp=self.hp, fatal=fatal)
