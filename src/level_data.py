@@ -157,6 +157,11 @@ def wave_box(kinds, enabled=None):
     return box_for_shape(wave_shape(kinds, enabled))
 
 
+# 关卡模式所有子弹的基础速度再乘这个常数(第 6 轮: Jo 觉得子弹有点慢)。和难度系数 k 给出的速度倍率(plan.speed)相乘,
+# 在 make_battle / 教学关 make_battle 里乘进 Battle 的 speed_mult;各招式里的原始数字一个都没改,无尽模式不受影响。
+# 教学关的友谊颗粒和圈也算。
+LEVEL_SPEED_MULT = 1.2
+
 # 关卡模式小框里每个招式的摆法旋钮(level_patterns.py 读它; Battle(tune=LEVEL_TUNE)): 框只有 70 高,17 种花样照大框的
 # 数摆进去会挤成一团,所以按框重新摆了:减数量、拉间距、让出生点离红心近一点;红心不变小(颗粒略小一点)。
 # 没出现在这里的招式(soul / laser / blueWall / orangeWall / heal / healDrop / drift)用原来的摆法,它们本来就按框的位置算。

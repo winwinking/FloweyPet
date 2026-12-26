@@ -78,7 +78,7 @@ b, n = play(tut.PELLET2, move=lambda b: (b.el < 1.0, b.el < 1.0))
 check("友谊颗粒: 躲开就打不中,波自己结束", not b.over and b.hit_count == 0 and n == 1)
 b, n = play(tut.RING)
 check("圈: 缺口 5 颗(16-5=11 颗),站着不动会死", n == 11 and b.over and b.el > 2.0, "%d %.2f" % (n, b.el))
-check("圈: 速度慢(speed_mult 0.6)、伤害 20、发射点在框顶上方", tut.make_battle(tut.RING, random.Random(1)).mult() == 0.6
+check("圈: 速度慢(speed_mult 0.6 x 1.2 提速)、伤害 20、发射点在框顶上方", tut.make_battle(tut.RING, random.Random(1)).mult() == 0.6 * 1.2
       and tut.make_battle(tut.RING, random.Random(1)).diff["dmg"] == 20 and tut.make_battle(tut.RING, random.Random(1)).speakers[0].origin == (160.0, -17.0))
 esc = [cl.run_bot(tut.make_battle(tut.RING, random.Random(sd))) for sd in range(1, 9)]
 check("圈: 机器人(键盘速度、0.15 秒反应)8 个 seed 全钻得出去", all(r["hits"] == 0 and r["ended"] for r in esc), str([r["hits"] for r in esc]))

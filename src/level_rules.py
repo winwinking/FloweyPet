@@ -140,7 +140,7 @@ def make_battle(plan, rng, arena_box=None, speakers=None, god=False):
         speakers = [br.Speaker(D.SPEAKER_ORIGIN)]
     return br.Battle(
         "normal", rng=rng, god=god, speakers=speakers, director=director, arena_box=arena_box,
-        diff={"dmg": plan.dmg}, max_hp=plan.max_hp, hp=plan.hp, speed_mult=plan.speed, count_mult=plan.count,
+        diff={"dmg": plan.dmg}, max_hp=plan.max_hp, hp=plan.hp, speed_mult=plan.speed * D.LEVEL_SPEED_MULT, count_mult=plan.count,
         aim_bias=plan.aim_bias, endless=False, heal_amount=plan.heal_amount, tune=D.LEVEL_TUNE,
     )
 

@@ -446,7 +446,7 @@ check("第三阶段 k=0.8: 数量 ×0.8、速度 ×0.9", approx(p.k, 0.8) and ap
 p = plan_for()
 check("第一阶段温和: 数量 ×0.7、速度 ×0.85(固定倍率,不算进 k)", approx(p.k, 1.0) and approx(p.count, 0.7) and approx(p.speed, 0.85))
 check("make_battle: Battle 拿到 count_mult/speed_mult/dmg/max_hp/hp/endless=False",
-      (lambda b: b.count_mult == p.count and b.fixed_mult == p.speed and b.diff["dmg"] == 3 and b.max_hp == 20 and b.hp == 20 and b.endless is False)(lr.make_battle(p, random.Random(1))))
+      (lambda b: b.count_mult == p.count and abs(b.fixed_mult - p.speed * D.LEVEL_SPEED_MULT) < 1e-9 and b.diff["dmg"] == 3 and b.max_hp == 20 and b.hp == 20 and b.endless is False)(lr.make_battle(p, random.Random(1))))
 p = plan_for(phase=2, hp=7)
 b = lr.make_battle(p, random.Random(1))
 check("make_battle: hp 继承(7/20),框用这一波的形状 plan.arena_box(= level_data.wave_box(这一波的招式))",
@@ -749,6 +749,35 @@ for _ in range(int((plan.duration + 0.5) * 60)):
 we = [e for e in evs if e.kind == "wave_end"]
 check("一波打满硬时长发 wave_end(第 1 关第一阶段 5 秒)", len(we) == 1 and abs(we[0].data["t"] - 5.0) < 0.03)
 check("wave_end 之后 finish_wave 结算(完美回合 -> perfect=True)", s.finish_wave(we[0].data["hits"], b.hp).perfect is True)
+
+# ---- 第 6 轮: 所有子弹基础速度 x LEVEL_SPEED_MULT(1.2),和难度系数 k 相乘;无尽模式不动
+import level_tutorial as tut  # noqa: E402
+
+check("LEVEL_SPEED_MULT = 1.2(level_data 里的常量)", D.LEVEL_SPEED_MULT == 1.2)
+for lvl, ph, rd in ((1, 1, 1), (2, 2, 3), (3, 3, 1)):
+    st = lr.LevelState(lvl, seed=1)
+    st.jump_to(ph, rd)
+    pl = st.plan_wave(random.Random(1))
+    bt = lr.make_battle(pl, random.Random(1))
+    check("第 %d 关第 %d 阶段: Battle 的速度倍率 = k 给的 plan.speed(%.3f) x 1.2" % (lvl, ph, pl.speed), abs(bt.fixed_mult - pl.speed * 1.2) < 1e-9 and abs(bt.v() - br.BASE_V * pl.speed * 1.2) < 1e-9)
+# 具体一颗: rain 的下落速度 = v() x (0.9..1.25)
+b1 = br.Battle("normal", seed=5, director=br.Director(), god=True, endless=False, speed_mult=1.0)
+b2 = br.Battle("normal", seed=5, director=br.Director(), god=True, endless=False, speed_mult=1.0 * D.LEVEL_SPEED_MULT)
+for bb in (b1, b2):
+    bb.start()
+    bb.start_pattern("aimed")
+    for _ in range(60):
+        bb.step(1 / 60.0)
+sp1 = [(q.vx ** 2 + q.vy ** 2) ** 0.5 for q in b1.pellets]
+sp2 = [(q.vx ** 2 + q.vy ** 2) ** 0.5 for q in b2.pellets]
+check("aimed 的颗粒速度: 乘 1.2 以后每一颗都是 1.2 倍", sp1 and len(sp1) == len(sp2) and all(abs(s2 / s1 - 1.2) < 1e-6 for s1, s2 in zip(sp1, sp2)))
+# 教学关
+for wave, base in ((tut.RING, tut.RING_SPEED), (tut.PELLET1, 1.0), (tut.PELLET2, 1.0)):
+    tb = tut.make_battle(wave, random.Random(1))
+    check("教学关 %s: 速度倍率 = %.2f x 1.2" % (wave, base), abs(tb.fixed_mult - base * 1.2) < 1e-9)
+# 无尽模式: Battle 默认的速度倍率没变
+eb = br.Battle("normal", seed=1)
+check("无尽模式(Battle 默认参数)速度倍率不受 LEVEL_SPEED_MULT 影响", eb.fixed_mult is None and abs(eb.v() - br.BASE_V * 1.0) < 1e-9)
 
 print()
 if FAILURES:

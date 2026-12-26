@@ -322,7 +322,7 @@ b = win._battle
 check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 5.0 and b.director.duration == 5.0)
 check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 默认出招框 110,3,100,70)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (110.0, 3.0, 100.0, 70.0) and b.endless is False
       and b.hp == win.ls.hp == 20 and b.max_hp == 20 and b.diff["dmg"] == 3)
-check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85) < 1e-9)
+check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85,速度再乘 LEVEL_SPEED_MULT 1.2)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85 * D.LEVEL_SPEED_MULT) < 1e-9)
 check("放弹幕: 鼠标指针隐藏", win.cursor().shape() == Qt.CursorShape.BlankCursor)
 img = win.render_frame()
 check("弹幕框白边在弹幕框位置", phys(img, (110 - 2) * 2, 40 * 2) == (255, 255, 255) and phys(img, (110 + 100 + 1) * 2, 40 * 2) == (255, 255, 255))

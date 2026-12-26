@@ -61,5 +61,5 @@ def make_battle(wave, rng, arena_box=D.ARENA_BOX, god=False):
         raise ValueError("unknown tutorial wave: %r" % (wave,))
     return br.Battle(
         "normal", rng=rng, god=god, speakers=[br.Speaker(D.SPEAKER_ORIGIN)], director=director, arena_box=arena_box,
-        diff={"dmg": DAMAGE}, max_hp=HP, hp=HP, speed_mult=speed, count_mult=count, endless=False, tune=D.LEVEL_TUNE,
+        diff={"dmg": DAMAGE}, max_hp=HP, hp=HP, speed_mult=speed * D.LEVEL_SPEED_MULT, count_mult=count, endless=False, tune=D.LEVEL_TUNE,
     )
