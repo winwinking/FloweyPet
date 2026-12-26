@@ -88,6 +88,8 @@ BAR_W = 562  # 攻击条(target.png)宽度,物理像素
 BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
 CURSOR_FLICKER_S = 0.08
 SLASH_FRAME_S = 0.07  # 刀光每帧
+GO_IMG_H = 120  # gameover.png 的高(逻辑像素;图是 640x240 物理,1x 画)
+GO_ROW_H = 18
 FLOWEY_BOX = (16, 248, 50, 46)  # 预览用的小花占位框(逻辑)
 NUMBER_RISE_S = 0.9
 FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
@@ -763,7 +765,26 @@ class LevelWindow(QWidget):
             return rows
         return []
 
+    def _canvas_h(self):
+        """画布的逻辑高度。"""
+        return H
+
+    def _gameover_view(self):
+        """死了之后的 game over 画面(含教学关圈里死了): 整个窗口黑底,不画框/HP 行/按钮。"""
+        return self.mode == MODE_OVER and self._rows_kind in ("over", "tut_over")
+
+    def _go_layout(self):
+        """game over 画面从上到下: GAME OVER 大字、一行叙述、选项。返回 (图顶, 叙述基线, 第一行选项顶)(逻辑坐标),整块竖直居中。"""
+        n = len(self._rows())
+        total = GO_IMG_H + 16 + 14 + 14 + n * GO_ROW_H
+        top = max(4, int((self._canvas_h() - total) / 2))
+        narr_y = top + GO_IMG_H + 16 + 12
+        return top, narr_y, narr_y + 14
+
     def _row_rects(self):
+        if self._gameover_view():
+            _, _, row0 = self._go_layout()
+            return [QRectF(100, row0 + i * GO_ROW_H, 120, GO_ROW_H - 2) for i in range(len(self._rows()))]
         bx, by, bw, bh = TEXT_BOX
         rows = self._rows()
         if self._rows_kind in ("act", "item"):
@@ -1407,6 +1428,12 @@ class LevelWindow(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.scale(SCALE, SCALE)
+        if self._gameover_view():
+            self._draw_gameover(p)
+            self._draw_overlay(p)
+            self._draw_close(p)
+            p.end()
+            return img
         fighting = self._in_fight_view()
         if fighting:
             self._draw_status(p)
@@ -1425,6 +1452,21 @@ class LevelWindow(QWidget):
         self._draw_close(p)
         p.end()
         return img
+
+    def _draw_gameover(self, p):
+        """原版 GAME OVER 大字 + 一行叙述 + 选项(选中项前面放红心);黑底,别的都不画。"""
+        img_y, narr_y, row0 = self._go_layout()
+        self._phys_image(p, self._assets.gameover, 0, img_y * SCALE)
+        if self._narr_pages:
+            lines = self._narr_pages[0].split("\n")
+            for i, line in enumerate(lines[:2]):
+                self._text(p, line, 160, narr_y + i * 14, FS, WHITE, "center")
+        for i, ((label, enabled), r) in enumerate(zip(self._rows(), self._row_rects())):
+            sel = i == self._row_sel and enabled
+            self._text(p, label, 160, r.y() + 13, FS, YELLOW if sel else WHITE, "center")
+            if sel:
+                w = self._text_width(label)
+                self._phys_image(p, self._battle_assets.heart, int((160 - w / 2.0 - 22) * SCALE), int((r.y() - 1) * SCALE))
 
     def _in_fight_view(self):
         """要不要画 LV/HP 行、按钮、预览里的小花占位框(时间线画面上都没有)。"""

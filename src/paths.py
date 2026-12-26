@@ -47,6 +47,7 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 FONT_DIR = ASSETS_DIR / "font"  # DSEG7 digit font lives here (singular, per spec)
 BATTLE_ASSETS_DIR = ASSETS_DIR / "battle"  # 战斗(躲颗粒/回合制)的图片素材
 BATTLE_SOUNDS_DIR = SOUNDS_DIR / "battle"  # 战斗音效 wav
+LEVEL_ASSETS_DIR = ASSETS_DIR / "level"  # 关卡模式(时间线)自己的素材: gameover.png、bubble/(原版战斗对话气泡);不放进 battle/(test_battle_assets 钉死了那个目录的清单)
 # Optional dedicated exit animation; if empty/missing, PetWindow falls back
 # to playing APPEAR_DIR's frames in reverse (the "burrow back into the
 # ground" effect), which is the actual "spawn" animation already in use.

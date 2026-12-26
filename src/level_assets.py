@@ -13,7 +13,7 @@ broken_selected 是同一张图把橙色(btn_mercy 的颜色)换成 btn_mercy_se
 from PyQt6.QtGui import QColor, QImage, QPainter
 
 from battle_assets import FORMAT, load_image
-from paths import BATTLE_ASSETS_DIR
+from paths import BATTLE_ASSETS_DIR, LEVEL_ASSETS_DIR
 
 BTN_W = 110
 BTN_H = 42
@@ -74,6 +74,7 @@ class LevelAssets(object):
         self.cursors = [load_image(t / "cursor_0.png"), load_image(t / "cursor_1.png")]  # 14x128:0 普通、1 闪烁(暴击区)
         self.slashes = [load_image(d / "slash" / ("slash_%d.png" % i)) for i in range(SLASH_COUNT)]  # 26x110
         self.miss = load_image(d / "miss.png")  # 124x38
+        self.gameover = load_image(LEVEL_ASSETS_DIR / "gameover.png")  # 原版 GAME OVER 大字 640x240(窗口正好 640 物理像素宽,1x 画)
 
     @staticmethod
     def _border_rgb(image):
