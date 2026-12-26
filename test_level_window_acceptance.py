@@ -160,18 +160,18 @@ check("附着在真小花上的窗口: 没有上方那块空地,尺寸 = 320 x L
       (_att.width(), _att.height()) == (int(round(640 / dpr)), int(round(lw.LH * 2 / dpr))))
 _att.close()
 img = win.render_frame()
-check("预览窗口画面 QImage = 640 x (145+112)*2 = 640x514 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 514))
+check("预览窗口画面 QImage = 640 x (151+112)*2 = 640x526 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 526))
 check("窗口是固定大小", win.minimumSize() == win.maximumSize())
 check("窗口模块不碰小花本体/音频/统计/配置", not any(m in sys.modules for m in ("pet_window", "audio", "stats", "config", "dialogue_manager")))
 nt = make(always_on_top=False)
 check("always_on_top=False 时不带置顶", not (nt.windowFlags() & Qt.WindowType.WindowStaysOnTopHint))
 nt.close()
-check("框: 所有框同一个高度 BOX_H=84、顶边紧贴窗口上沿(y=3,白边画在框外 3 像素正好贴着窗口最上沿);叙述框满宽 288、默认出招框 120,居中",
-      lw.ARENA_BOX == (100, 3, 120, 84) and lw.TEXT_BOX == (16, 3, 288, 84) and lw.ARENA_BOX[1] == lw.TEXT_BOX[1] == D.BOX_TOP == 3
-      and lw.ARENA_BOX[3] == lw.TEXT_BOX[3] == D.BOX_H == 84 and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == D.BOX_BOTTOM == 87)
+check("框: 所有框同一个高度 BOX_H=84、顶边紧贴窗口上沿(y=9,白边画在框外 3 像素 = 窗口 6..9,上面 0..6 是黑底);叙述框满宽 288、默认出招框 120,居中",
+      lw.ARENA_BOX == (100, 9, 120, 84) and lw.TEXT_BOX == (16, 9, 288, 84) and lw.ARENA_BOX[1] == lw.TEXT_BOX[1] == D.BOX_TOP == 9
+      and lw.ARENA_BOX[3] == lw.TEXT_BOX[3] == D.BOX_H == 84 and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == D.BOX_BOTTOM == 93)
 check("文本框宽 288x70 逻辑 = 576x140 物理,放得下 562x128 的攻击条", lw.TEXT_BOX[2] * 2 >= 562 + 2 and lw.TEXT_BOX[3] * 2 >= 128 + 2)
 check("四个按钮在 640 物理宽里等距放得下(右端 < 640、间隔 > 0)", lw.BTN_PHYS_X[-1] + 110 < 640 and all(lw.BTN_PHYS_X[i + 1] - lw.BTN_PHYS_X[i] > 110 for i in range(3)))
-check("按钮不压 HP 行也不出窗口(物理 y 222..266,HP 行基线物理 210,窗口高 290)", lw.BTN_PHYS_Y + 44 <= lw.LH * 2 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y and lw.STATUS_Y > D.BOX_BOTTOM)
+check("按钮不压 HP 行也不出窗口(物理 y 234..278,HP 行基线物理 222,窗口高 302)", lw.BTN_PHYS_Y + 44 <= lw.LH * 2 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y and lw.STATUS_Y > D.BOX_BOTTOM)
 win.close()
 
 # ===================================================================== 3 开场脚本
@@ -359,9 +359,9 @@ while win._morphing() and t0 < 3.0:
     win.advance(DT)
     t0 += DT
 r = win.arena_rect
-check("变形到出招框(100,3,120,84),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [100, 3, 120, 84] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
+check("变形到出招框(100,9,120,84),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [100, 9, 120, 84] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
 win.advance(DT)
-check("到位后吸附到精确值", win.arena_rect == (100.0, 3.0, 120.0, 84.0) and done == [1])
+check("到位后吸附到精确值", win.arena_rect == (100.0, 9.0, 120.0, 84.0) and done == [1])
 win.morph_to(lw.ARENA_BOX, lambda: done.append(2))
 win.advance(DT)
 check("已经在目标位置: 不再变形", not win._morphing())

@@ -451,7 +451,7 @@ p = plan_for(phase=2, hp=7)
 b = lr.make_battle(p, random.Random(1))
 check("make_battle: hp 继承(7/20),框用这一波的形状 plan.arena_box(= level_data.wave_box(这一波的招式))",
       b.hp == 7 and b.max_hp == 20 and tuple(b.arena.base) == tuple(float(v) for v in p.arena_box) and p.arena_box == D.wave_box(p.kinds))
-check("ARENA_BOX = (100,3,120,84)(第 7 轮: 框顶紧贴窗口上沿,高度 BOX_H=84 固定,底边 87,默认出招框宽 120)", D.ARENA_BOX == (100, 3, 120, 84) and D.ARENA_BOX[1] + D.ARENA_BOX[3] == D.BOX_BOTTOM == 87)
+check("ARENA_BOX = (100,9,120,84)(第 7 轮: 框顶紧贴窗口上沿,高度 BOX_H=84 固定,底边 93,默认出招框宽 120)", D.ARENA_BOX == (100, 9, 120, 84) and D.ARENA_BOX[1] + D.ARENA_BOX[3] == D.BOX_BOTTOM == 93)
 check("ring/orbit 的缺口不乘数量倍率(Battle.count 不管它们)", lr.make_battle(plan_for(phase=2, panic=3), random.Random(1)).diff["gap"] == 3)
 
 # 第一阶段点 MERCY: 下一波 +0.10,只一次
