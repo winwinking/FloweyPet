@@ -224,6 +224,25 @@ for argv in (["--tutorial"], ["--fresh"], ["--tutorial", "--level", "2"]):
     check("预览 %s: 进教学关" % " ".join(argv), w._tut == tut.PELLET1)
     w.close()
 
+# ---- 预览 --tutorial-return: 从"教学关没做完就关了、这次又打开"开始
+pa = battle_preview.parse_args(["--mode", "levels", "--tutorial-return"])
+check("--tutorial-return 参数存在、默认关", pa.tutorial_return is True and battle_preview.parse_args(["--mode", "levels"]).tutorial_return is False)
+w = battle_preview.make_level_window(pa)
+check("--tutorial-return: 内存存档是 midway(教学没做完)", w.progress.tutorial == "midway" and w.progress.opening() == ("tutorial", 0))
+logged = []
+_orig_pool = w._pool_steps
+w._pool_steps = lambda pool: (logged.append(pool), _orig_pool(pool))[1]
+w.start()
+check("--tutorial-return: 先说 tut_quit_return,直接上圈(不是第一颗友谊颗粒)", logged[:1] == ["tut_quit_return"] and w._tut == tut.RING, str((logged, w._tut)))
+run_until(w, lambda: in_wave(w))
+check("--tutorial-return: 打的就是圈", w._tut == tut.RING and w._battle is not None)
+w.close()
+for argv in (["--tutorial-return", "--fresh"], ["--tutorial-return", "--level", "2"], ["--tutorial-return", "--tutorial"]):
+    w = battle_preview.make_level_window(battle_preview.parse_args(["--mode", "levels"] + argv))
+    w.start()
+    check("预览 %s: --tutorial-return 优先,仍是没做完又打开(直接上圈)" % " ".join(argv), w._tut == tut.RING and w.progress.tutorial == "midway")
+    w.close()
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")
