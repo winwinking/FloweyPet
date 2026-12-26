@@ -20,7 +20,13 @@ SHAKE_S = 0.5
 SHAKE_PX = 3
 FLASH_S = 0.3
 FLASH_BLINK_S = 0.05
-BURROW_S = 1.1
+# 钻土: 用小花真正的钻土/出土帧(appear_neutral 那组,PetWindow._start_burrow_animation 倒放、_start_emerge 正放,
+# 每帧 EXIT_FRAME_MS = 125ms):倒放钻下去 -> 在土里停 BURROW_HOLD_S -> 正放钻出来。帧数 9(不是写死的:按
+# sprites.appear_neutral_frames 实际有几帧算,BURROW_FRAMES 只用来给没有 sprites 的调用方估总时长)。
+BURROW_FRAME_S = 0.125  # = pet_window.EXIT_FRAME_MS / 1000(有测试核对)
+BURROW_FRAMES = 9
+BURROW_HOLD_S = 0.4
+BURROW_TOTAL_S = 2 * BURROW_FRAMES * BURROW_FRAME_S + BURROW_HOLD_S  # 2.65 秒
 GRIN_S = 3.0
 GRIN_FACE = "grin"
 NUMBER_S = 0.9
@@ -106,12 +112,32 @@ class PetFx(QObject):
     def active(self):
         return bool(self._shake > 0 or self._flash > 0 or self._burrow is not None or self._grin > 0 or self.numbers)
 
-    def offset_y(self):
+    def _burrow_frames(self):
+        sprites = getattr(self._pet, "sprites", None)
+        frames = getattr(sprites, "appear_neutral_frames", None)
+        return frames if frames else None
+
+    def burrow_total(self):
+        """这次钻土要演多久(秒):按帧数算。"""
+        frames = self._burrow_frames()
+        n = len(frames) if frames else BURROW_FRAMES
+        return 2 * n * BURROW_FRAME_S + BURROW_HOLD_S
+
+    def burrow_pixmap(self):
+        """钻土期间此刻该画的那一帧(appear_neutral 的帧):倒放钻下去 -> 停在土里 -> 正放钻出来。没在钻 / 没有帧 -> None。"""
         if self._burrow is None:
-            return 0
-        k = self._burrow / BURROW_S
-        tri = 1.0 - abs(2.0 * k - 1.0)  # 0 -> 1 -> 0:钻下去再出来
-        return int(round(self._pet.height() * min(1.0, tri * 1.6)))
+            return None
+        frames = self._burrow_frames()
+        if not frames:
+            return None
+        n = len(frames)
+        down = n * BURROW_FRAME_S
+        t = self._burrow
+        if t < down:
+            return frames[n - 1 - min(n - 1, int(t / BURROW_FRAME_S))]
+        if t < down + BURROW_HOLD_S:
+            return frames[0]
+        return frames[min(n - 1, int((t - down - BURROW_HOLD_S) / BURROW_FRAME_S))]
 
     @property
     def flashing(self):
@@ -173,7 +199,7 @@ class PetFx(QObject):
         self._grin = max(0.0, self._grin - dt)
         if self._burrow is not None:
             self._burrow += dt
-            if self._burrow >= BURROW_S:
+            if self._burrow >= self.burrow_total():
                 self._burrow = None
         alive = []
         for n in self.numbers:
@@ -217,4 +243,7 @@ class PetFx(QObject):
                 log_exception("pet_fx: grin face")
         if self.flashing:
             pm = whitened(pm)
-        painter.drawPixmap(0, self.offset_y(), pm)
+        burrow = self.burrow_pixmap()
+        if burrow is not None:  # 钻土: 直接画他真正的钻土/出土帧(不改 PetWindow 的 state、不停对话框)
+            pm = whitened(burrow) if self.flashing else burrow
+        painter.drawPixmap(0, 0, pm)

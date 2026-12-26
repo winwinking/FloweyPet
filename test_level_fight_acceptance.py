@@ -240,10 +240,11 @@ key(win, Qt.Key.Key_Z)
 run_until(win, lambda: win._pfx["burrow"] is not None)
 check("第二阶段 FIGHT: 钻土(dodge)演出", fx_ == ["dodge"], str(fx_))
 dys = []
-for _ in range(80):
+for _ in range(200):  # 整个动画 2.65 秒
     win.advance(DT)
     dys.append(win._flowey_offset()[1])
-check("钻土: 占位框先往下钻(dy 增大到整个框高,被地面遮住)再钻出来(回到 0)", max(dys) == lw.FLOWEY_BOX[3] and dys[-1] == 0, str(max(dys)))
+check("钻土: 占位框先往下钻(dy 增大到整个框高,被地面遮住)、在土里停一会儿、再钻出来(回到 0),整个动画 2.65 秒",
+      max(dys) == lw.FLOWEY_BOX[3] and dys[-1] == 0 and abs(lw.FX_WAIT["dodge"] - 2.65) < 1e-9, str((max(dys), dys[-1])))
 check("第二阶段 FIGHT 动摇 -1(3 -> 2)", win.ls.sway == 2)
 win.close()
 

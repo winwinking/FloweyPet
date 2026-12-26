@@ -35,6 +35,7 @@ from battle_window import BattleWindow
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
 from level_lines import LevelLines, is_narration
+from pet_fx import BURROW_FRAME_S, BURROW_HOLD_S, BURROW_TOTAL_S
 from win_zorder import apply_topmost
 
 W = rules.W
@@ -93,7 +94,7 @@ GO_ROW_H = 18
 FLOWEY_BOX = (16, 248, 50, 46)  # 预览用的小花占位框(逻辑)
 NUMBER_RISE_S = 0.9
 FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
-    "slash": 0.45, "hp_drop": 0.6, "reload": 0.5, "miss": 0.9, "dodge": 1.2, "shatter": 1.3, "heal": 0.5,
+    "slash": 0.45, "hp_drop": 0.6, "reload": 0.5, "miss": 0.9, "dodge": BURROW_TOTAL_S, "shatter": 1.3, "heal": 0.5,  # dodge = 整个钻土/出土动画,fight_dodge 在他钻出来以后才说
 }
 SAY_MS_PER_CHAR = 0.038  # 小花的话在气泡里停多久 = 字数 x 38ms + 1100ms
 SAY_BASE_S = 1.1
@@ -397,7 +398,7 @@ class LevelWindow(QWidget):
         elif name == "miss":
             pfx["miss"] = 0.9
         elif name == "dodge":
-            pfx["burrow"] = {"t": 0.0, "dur": 1.1}
+            pfx["burrow"] = {"t": 0.0, "dur": BURROW_TOTAL_S}
         elif name == "heal":
             self._sfx("heal")
         elif name == "shatter":
@@ -1652,9 +1653,15 @@ class LevelWindow(QWidget):
         dy = 0
         b = pfx["burrow"]
         if b is not None:
-            k = b["t"] / b["dur"]
-            tri = 1.0 - abs(2.0 * k - 1.0)  # 0 -> 1 -> 0:钻下去再出来
-            dy = int(round(FLOWEY_BOX[3] * min(1.0, tri * 1.6)))
+            down = 9 * BURROW_FRAME_S  # 和桌面小花一样: 钻下去 9 帧 -> 停在土里 -> 钻出来 9 帧
+            t = b["t"]
+            if t < down:
+                k = t / down
+            elif t < down + BURROW_HOLD_S:
+                k = 1.0
+            else:
+                k = max(0.0, 1.0 - (t - down - BURROW_HOLD_S) / down)
+            dy = int(round(FLOWEY_BOX[3] * k))
         return dx, dy
 
     def _draw_flowey_fx(self, p, x0, y0, w, h):

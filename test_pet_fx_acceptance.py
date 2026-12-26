@@ -44,7 +44,13 @@ def pm_solid(w, h, color):
     return pm
 
 
+FRAME_COLORS = [(10 + 25 * k, 40, 250 - 25 * k) for k in range(9)]  # 9 个钻土帧各一种颜色,看画的是哪一帧
+
+
 class FakeSprites(object):
+    def __init__(self):
+        self.appear_neutral_frames = [pm_solid(40, 50, QColor(*c)) for c in FRAME_COLORS]
+
     def get_face(self, key, idx=0):
         return pm_solid(40, 50, "#00ff00" if key == "grin" else "#808080")
 
@@ -90,7 +96,7 @@ pet.show()
 fx = pet._fx
 img = pet.grab_img()
 check("没有演出时画面和原来一样(纯红)", col(img, 5, 5) == (255, 0, 0) and col(img, 39, 49) == (255, 0, 0))
-check("没演出: active=False、offset_y=0", not fx.active and fx.offset_y() == 0)
+check("没演出: active=False", not fx.active)
 
 # ===================================================================== 抖
 fx.play("shake")
@@ -124,25 +130,69 @@ check("闪白: 画面在红和白之间闪", (255, 255, 255) in seen and (255, 0
 step(fx, 0.5)
 check("闪白结束: 回到原样", col(pet.grab_img(), 5, 5) == (255, 0, 0) and not fx.active)
 
-# ===================================================================== 钻土
+# ===================================================================== 钻土(用他真正的钻土/出土帧)
+def frame_index(pm):
+    for k, f in enumerate(pet.sprites.appear_neutral_frames):
+        if f is pm:
+            return k
+    return None
+
+
+check("钻土帧时间常量: 每帧 = PetWindow.EXIT_FRAME_MS(125ms)、停 0.4 秒、总长 2.65 秒",
+      pet_fx.BURROW_FRAME_S == pet_window.EXIT_FRAME_MS / 1000.0 and pet_fx.BURROW_HOLD_S == 0.4 and abs(pet_fx.BURROW_TOTAL_S - 2.65) < 1e-9)
+check("(核对) PetWindow 的 State.TALKING 就是字符串 'talking'(坏笑判断'在说话'用的就是它)", pet_window.State.TALKING == "talking" and pet.state != pet_window.State.TALKING)
+check("没演出: burrow_pixmap 是 None", fx.burrow_pixmap() is None)
 fx.play("dodge")
-ys = []
-for _ in range(80):
-    fx.advance(0.016)
-    ys.append(fx.offset_y())
-check("钻土: dy 从 0 增大到整个窗口高度(50)再回到 0,约 1.1 秒", max(ys) == 50 and ys[-1] == 0 and ys[0] < 10, str((max(ys), ys[-1])))
+check("dodge: active、第一帧是完整的 neutral(appear_neutral 最后一帧)", fx.active and frame_index(fx.burrow_pixmap()) == 8)
+check("钻土期间画的是 appear_neutral 的帧(不是整张图往下滑)", col(pet.grab_img(), 20, 25) == FRAME_COLORS[8])
+seq = []
+t = 0.0
+while fx.active and t < 5:
+    seq.append(frame_index(fx.burrow_pixmap()))
+    fx.advance(0.01)
+    t += 0.01
+total = t
+down = [k for k in seq[:112]]
+check("总时长约 2.65 秒", abs(total - 2.65) < 0.05, str(total))
+check("前半: 倒放钻下去(帧号 8 -> 0,每帧约 125ms)", seq[0] == 8 and down[-1] == 0 and all(a >= b for a, b in zip(down, down[1:])) and set(down) == set(range(9)), str(down[::12]))
+hold = [k for k in seq[113:152]]
+check("在土里停约 0.4 秒(一直是帧 0;帧 0 一共出现 = 钻下去最后一帧 0.125 + 停 0.4 + 钻出来第一帧 0.125)",
+      all(k == 0 for k in hold) and abs(sum(1 for k in seq if k == 0) * 0.01 - (0.4 + 0.125 * 2)) < 0.06, str(sum(1 for k in seq if k == 0)))
+up = seq[153:]
+check("后半: 正放钻出来(帧号 0 -> 8,递增)", up[0] in (0, 1) and up[-1] == 8 and all(a <= b for a, b in zip(up, up[1:])), str(up[::12]))
+check("演完: 回到原样(红色)、不再 active", not fx.active and fx.burrow_pixmap() is None and col(pet.grab_img(), 5, 5) == (255, 0, 0))
+check("钻土不改 PetWindow 的 state、不碰对话框(替身上 state 还是 idle)", pet.state == "idle")
 fx.play("dodge")
-fx.advance(0.55)
-mid = pet.grab_img()
-check("钻到最深: 图整个往下移出窗口(被地面遮住 = 窗口底边裁掉),窗口里只剩透明/空白", col(mid, 5, 5) != (255, 0, 0) and col(mid, 39, 49) != (255, 0, 0))
+fx.advance(1.3)
+check("钻到土里: 画的是最小那一帧(sprout,帧 0)", frame_index(fx.burrow_pixmap()) == 0 and col(pet.grab_img(), 20, 25) == FRAME_COLORS[0])
 fx.reset()
-check("reset(): 钻到一半恢复原位", fx.offset_y() == 0 and col(pet.grab_img(), 5, 5) == (255, 0, 0))
-pet.setFixedSize(40, 100)
+check("reset(): 钻到一半立刻恢复原位和原图", fx.burrow_pixmap() is None and col(pet.grab_img(), 5, 5) == (255, 0, 0))
 fx.play("dodge")
-fx.advance(0.55)
-check("钻土的深度按窗口高度算(高度 100 时 dy 到 100,不是写死的)", fx.offset_y() == 100, str(fx.offset_y()))
+fx.play("flash")
+fx.advance(0.01)
+seen_w = set()
+for _ in range(25):
+    fx.advance(0.01)
+    seen_w.add(col(pet.grab_img(), 20, 25))
+check("钻土时闪白: 钻土帧也能变白剪影", (255, 255, 255) in seen_w and any(c in FRAME_COLORS for c in seen_w), str(seen_w))
+fx.reset()
+fx.play("dodge")
+fx.play("grin")
+check("钻土时不画坏笑(画的是钻土帧)", col(pet.grab_img(), 20, 25) == FRAME_COLORS[8])
+fx.reset()
+pet.setFixedSize(40, 100)
+check("窗口高度变了: 钻土不依赖窗口高度(画的还是帧),不会出错", (fx.play("dodge"), fx.advance(0.3), pet.grab_img().height())[2] >= 50)
 fx.reset()
 pet.setFixedSize(40, 50)
+saved = pet.sprites.appear_neutral_frames
+pet.sprites.appear_neutral_frames = []
+fx.play("dodge")
+check("没有钻土帧的替身(缺素材): 不画帧、不报错,照常画原图", fx.burrow_pixmap() is None and col(pet.grab_img(), 5, 5) == (255, 0, 0))
+fx.reset()
+pet.sprites.appear_neutral_frames = saved
+check("burrow_total() 按实际帧数算(9 帧 2.65 秒;3 帧的替身 2*3*0.125+0.4)", abs(fx.burrow_total() - 2.65) < 1e-9
+      and abs((setattr(pet.sprites, "appear_neutral_frames", saved[:3]), fx.burrow_total())[1] - (0.75 + 0.4)) < 1e-9)
+pet.sprites.appear_neutral_frames = saved
 
 # ===================================================================== 坏笑
 fx.play("grin")
