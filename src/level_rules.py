@@ -128,7 +128,10 @@ class RoundEnd(object):
 
 
 def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
-    """把 WavePlan 变成这一波的 Battle(每波一个新 Battle,hp 继承;Battle 里 say 事件一律由关卡层忽略)。"""
+    """把 WavePlan 变成这一波的 Battle(每波一个新 Battle,hp 继承;Battle 里 say 事件一律由关卡层忽略)。
+    plan.seed 不为 None(固定连招)时花样内部的随机数用它,不用传进来的 rng。"""
+    if plan.seed is not None:
+        rng = random.Random(plan.seed)
     director = ScriptedDirector(plan.cues, plan.duration)
     if speakers is None:
         speakers = [br.Speaker(D.SPEAKER_ORIGIN)]
@@ -143,7 +146,20 @@ def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
 ONCE_ONLY = ("ring", "orbit")
 # 随机抽花样时单独成一波的:soul(红心变蓝,和无尽模式一样不和别的花样混)、ring / orbit(要走到两排颗粒之间的
 # 窄缝里,和别的花样叠着躲不干净)。第 3 关第二阶段的固定连招不受这条限制。
-EXCLUSIVE = ("soul", "ring", "orbit")
+# §2.5 的例外: "颗粒数量 x k" 对 burst 不适用(固定 10 颗,速度照常 x(1+(k-1)/2)),见 level_director.COUNT_FIXED 的理由。
+EXCLUSIVE = ("soul", "ring", "orbit", "burst")  # burst(红心周围一圈闪烁后瞄着红心冲出)叠别的花样,k=1.2 时机器人躲不干净(见下面 INCOMPATIBLE 的说明),也单独成波
+# 不放在同一波里的花样对:burst(红心周围一圈闪烁后瞄着红心射出)叠上 homing(四个角追踪红心),
+# 两种都瞄准"现在的红心",躲 burst 的横向冲刺正好撞进 homing 的追踪线(tools/check_levels.py 第 2 关第二阶段 k=1.2 实测 1/20 的波受伤 2 次)。
+# 检查表实测:k=1.2 时 burst+homing 叠着 1/20 的波受伤 2 次;拆开后 homing+fan 还剩 1 次受伤,所以也错开;burst 干脆单独成波(见 EXCLUSIVE)。
+INCOMPATIBLE = tuple(frozenset(p) for p in (("burst", "homing"), ("homing", "fan")))
+
+
+def _compatible(k, chosen):
+    return all(frozenset((k, c)) not in INCOMPATIBLE for c in chosen)
+
+
+# 重复间隔单独指定的花样(秒):burst 一波里放 2 次而不是 3 次(检查表里 seed 17 在 3 次时受伤 2 次)
+STEP_OVERRIDE = {"burst": 3.2}
 
 
 def layout_cues(kinds, duration):
@@ -152,7 +168,7 @@ def layout_cues(kinds, duration):
     cues = []
     for i, key in enumerate(kinds):
         d = br.BY[key].dur
-        step = max(d + 0.6, 1.8)
+        step = STEP_OVERRIDE.get(key, max(d + 0.6, 1.8))
         t = 0.3 + i * 0.7
         while t + d <= duration + 0.2:
             cues.append((round(t, 3), key))
@@ -400,8 +416,17 @@ class LevelState(object):
         d = {PHASE_1: spec.p1_duration, PHASE_2: spec.p2_duration, PHASE_3: spec.p3_duration}[self.phase]
         return d
 
+    def _combo(self):
+        """现在是第 3 关第二阶段的话,返回连招表里的序号(从 1 起),否则 None。"""
+        if self.level == 3 and self.phase == PHASE_2:
+            return D.combo_index(self.round_in_phase + 1)
+        return None
+
     def _choose_kinds(self, rng, duration):
         spec = self.spec
+        combo = self._combo()
+        if combo is not None:  # 固定连招:不抽
+            return list(dict.fromkeys(k for t, k in D.L3_COMBO[combo - 1] if t < duration))
         if self.phase == PHASE_1:
             script = spec.p1_script
             return list(script[min(self.round_in_phase, len(script) - 1)])
@@ -414,9 +439,9 @@ class LevelState(object):
         chosen = []
         avoid = set(self.last_kinds)  # 同一种不连续两回合出现
         for _ in range(n):
-            cand = [k for k in pool if k not in avoid and k not in chosen and (k not in EXCLUSIVE or not chosen)]
+            cand = [k for k in pool if k not in avoid and k not in chosen and (k not in EXCLUSIVE or not chosen) and _compatible(k, chosen)]
             if not cand:
-                cand = [k for k in pool if k not in chosen and (k not in EXCLUSIVE or not chosen)]
+                cand = [k for k in pool if k not in chosen and (k not in EXCLUSIVE or not chosen) and _compatible(k, chosen)]
             pick = rng.choice(cand)
             chosen.append(pick)
             if pick in EXCLUSIVE:  # 这些花样那一波只放它自己
@@ -438,11 +463,18 @@ class LevelState(object):
         if phase == PHASE_1:
             speed *= D.PHASE1_SPEED
             count *= D.PHASE1_COUNT
+        # 第 3 关第二阶段:固定连招(时刻和随机数都固定)
+        combo = self._combo()
+        seed = None if combo is None else D.COMBO_SEED + combo
+        timing_rng = self.rng if combo is None else random.Random(seed)  # 额外 aimed / 绿颗粒放在什么时刻
         kinds = self._choose_kinds(script_rng, duration)
-        cues = layout_cues(kinds, duration)
+        if combo is None:
+            cues = layout_cues(kinds, duration)
+        else:
+            cues = [c for c in D.L3_COMBO[combo - 1] if c[0] < duration]  # 刚读档时长变短,后面的不放
         # 威胁:每个下一波额外加一组 aimed(不算进 k,不带偏移)
         for _ in range(self.threat_extra):
-            t = round(self.rng.uniform(0.5, max(0.5, duration - 1.7)), 2)
+            t = round(timing_rng.uniform(0.5, max(0.5, duration - 1.7)), 2)
             cues.append((t, "aimed"))
         extra_aimed = self.threat_extra
         # 绿颗粒:第三阶段每波一组(heal / healDrop 轮流);低血(出手前 HP ≤25%)且上一波没混过 -> 一组 healDrop
@@ -453,7 +485,7 @@ class LevelState(object):
         elif self.lowhp and not self.last_wave_green:
             green = "healDrop"
         if green:
-            cues.append((round(self.rng.uniform(*D.GREEN_WINDOW), 2), green))
+            cues.append((round(timing_rng.uniform(*D.GREEN_WINDOW), 2), green))
         cues.sort(key=lambda c: c[0])
         aim_bias = spec.p1_aim_bias if (phase == PHASE_1 and "aimed" in kinds) else 0.0
         heal_amount = {"heal": round_half_up(br.HEAL_WITH_GUARDS * spec.heal_scale),
@@ -470,7 +502,7 @@ class LevelState(object):
             phase=phase, round_in_phase=self.round_in_phase + 1, level=self.level, kinds=kinds, cues=cues,
             duration=duration, k=k, speed=round(speed, 4), count=round(count, 4), aim_bias=aim_bias, dmg=spec.dmg,
             hp=self.hp, max_hp=self.max_hp, heal_amount=heal_amount, green=green, extra_aimed=extra_aimed,
-            pre_say=pre, loaded=self.just_loaded,
+            pre_say=pre, loaded=self.just_loaded, seed=seed, combo=combo,
         )
         # 一次性标记用掉了
         self.just_loaded = False

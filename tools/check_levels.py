@@ -12,6 +12,7 @@
      所以会瞄准红心的花样也被模拟),在上面对红心做束搜索,走最优路线的第一步。机器人只用键盘速度
      (KEY_SPEED=140,比鼠标的 210 保守),新决定的动作 0.15 秒后才生效(反应延迟)。
      通过标准: N 个 seed 里 >=95% 的波 0 次受伤,100% 的波 <=1 次受伤。
+ (d) 第 3 关第二阶段固定连招逐回合(随机数固定,打一遍就够): k=1.0 时 0 次受伤、k=1.3 时 <=1 次,并报最小净空。
  (c) 出生点:颗粒生成那一瞬间离红心太近(< 命中半径 + 12)的次数;第 1 关第一阶段 aimed 的偏移是否真的打不中站着不动的红心。
 """
 import argparse
@@ -100,19 +101,37 @@ def _set_inp(b, kx, ky):
 
 
 def _forecast(b, frames):
-    """从 b 现在起每 FRAME 秒一帧,返回 [(框, {格子: [(x, y, 判定半径, 颜色)]})]。"""
+    """从 b 现在起每 FRAME 秒一帧,返回 ([(框, {格子: [(x, y, 判定半径, 颜色)]})], 停顿突袭)。
+    停顿突袭(wait 不为 None)的颗粒放出那一刻才瞄准红心,不能按"红心停着不动"推,单独记成
+    {放出的帧号: [(x, y, 判定半径, 速度, 放出时刻)]},由搜索里每条路线按自己那一刻的位置算弹道。"""
     c = copy.deepcopy(b)
     c.god = True  # 只看颗粒怎么走
     c.inp.clear()
     c.soul.tx, c.soul.ty = c.soul.x, c.soul.y
     out = []
-    for _ in range(frames):
+    bursts = {}
+    waiting = set()
+
+    def note(now):
+        for p in c.pellets:
+            if p.wait is not None and id(p) not in waiting:
+                waiting.add(id(p))
+                keep.append(p)  # 留着引用,id 才不会被复用
+                at = now + p.wait
+                frame = max(0, int(math.ceil(at / FRAME - 1e-9)) - 1)
+                r = br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE * p.size
+                bursts.setdefault(frame, []).append((p.x, p.y, r, c.v() * 1.9, at))
+
+    keep = []
+    note(0.0)
+    for i_frame in range(frames):
         c.step(FRAME)
+        note((i_frame + 1) * FRAME)
         box = c.arena.rect()
         grid = {}
         bx, by, bw, bh = box
         for p in c.pellets:
-            if p.wait is not None or p.color == "green" or not (bx < p.x < bx + bw and by < p.y < by + bh):
+            if id(p) in waiting or p.color == "green" or not (bx < p.x < bx + bw and by < p.y < by + bh):
                 continue
             r = br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE * p.size
             key = (int(p.x // HASH), int(p.y // HASH))
@@ -121,7 +140,7 @@ def _forecast(b, frames):
                 for j in (-1, 0, 1):
                     grid.setdefault((key[0] + i, key[1] + j), []).append(item)
         out.append((box, grid))
-    return out
+    return out, bursts
 
 
 def _advance(state, action, frame, dt):
@@ -170,8 +189,32 @@ def _touch(x, y, moving, frame):
     return hit, near
 
 
-def _walk(state, action, frames, f0, n):
-    """按 action 走 n 帧(从第 f0 帧起)。返回 (新状态, 这几帧里被打中没有, 贴近量)。"""
+def _burst_touch(x, y, aims, bursts, i, box):
+    """第 i 帧,已经放出的突袭颗粒(按放出时红心的位置 aims 算弹道)打不打得到 (x, y)。"""
+    hit = False
+    near = 0.0
+    bx, by, bw, bh = box
+    now = (i + 1) * FRAME
+    for frame, ax, ay in aims:
+        for px, py, r, sp, at in bursts[frame]:
+            d0 = math.hypot(ax - px, ay - py) or 1.0
+            for t in (now - FRAME / 2.0, now):  # 突袭颗粒很快(一帧走好几像素),半帧也查一次
+                run = sp * max(0.0, t - at)
+                qx = px + (ax - px) / d0 * run
+                qy = py + (ay - py) / d0 * run
+                if not (bx < qx < bx + bw and by < qy < by + bh):
+                    continue
+                d = math.hypot(qx - x, qy - y) - r
+                if d < HIT_PAD + 0.9:
+                    hit = True
+                elif d < NEAR:
+                    near += (NEAR - d) / 2.0
+    return hit, near
+
+
+def _walk(state, action, future, f0, n, aims=()):
+    """按 action 走 n 帧(从第 f0 帧起)。返回 (新状态, 这几帧里被打中没有, 贴近量, 突袭瞄准点)。"""
+    frames, bursts = future
     hit = False
     near = 0.0
     for i in range(f0, min(f0 + n, len(frames))):
@@ -181,41 +224,64 @@ def _walk(state, action, frames, f0, n):
         h, m = _touch(state[0], state[1], moving, frames[i])
         hit = hit or h
         near += m
-    return state, hit, near
+        if i in bursts:
+            aims = aims + ((i, state[0], state[1]),)
+        if aims:
+            h, m = _burst_touch(state[0], state[1], aims, bursts, i, frames[i][0])
+            hit = hit or h
+            near += m
+    return state, hit, near, aims
 
 
 def _plan(b, queued, step_frames, delay_frames, horizon):
     """queued: 反应延迟里已经排上的动作(每帧一个,长 delay_frames)。返回下一步的动作。"""
-    frames = _forecast(b, delay_frames + int(round(horizon / FRAME)))
+    future = _forecast(b, delay_frames + int(round(horizon / FRAME)))
+    frames = future[0]
     s = b.soul
     state = (s.x, s.y, s.vy, s.ground, s.blue_t)
+    aims = ()
     for i, a in enumerate(queued):
-        state, _, _ = _walk(state, a, frames, i, 1)
+        state, _, _, aims = _walk(state, a, future, i, 1, aims)
     cx, cy = 160.0, b.arena.y + b.arena.h / 2.0
     # 捷径:站着不动、整个视野里都没有东西靠近,而且离中心不远 -> 就站着
     if state[4] <= 0 and math.hypot(state[0] - cx, state[1] - cy) < 30.0:
-        _, hit, near = _walk(state, (0, 0), frames, delay_frames, len(frames))
-        if not hit and near == 0.0:
+        _, hit, near, _ = _walk(state, (0, 0), future, delay_frames, len(frames), aims)
+        if not hit and near == 0.0 and not future[1]:
             return (0, 0)
-    beam = [(0, 0.0, 0.0, state, None)]  # (打中次数, 贴近量, 离中心, 状态, 第一步动作)
+    beam = [(0, 0.0, 0.0, state, None, aims)]  # (打中次数, 贴近量, 离中心, 状态, 第一步动作, 突袭瞄准点)
     f = delay_frames
     depth = 0
     while f < len(frames):
         n = step_frames if depth < FINE_STEPS else step_frames * 2
         depth += 1
         best = {}
-        for hits, near, _, st, first in beam:
+        for hits, near, _, st, first, aimed in beam:
             acts = [(k, j) for k in (-1, 0, 1) for j in (0, -1)] if st[4] > 0 else ACTIONS
             for a in acts:
-                nxt, h, m = _walk(st, a, frames, f, n)
-                item = (hits + (1 if h else 0), near + m, math.hypot(nxt[0] - cx, nxt[1] - cy), nxt, first or a)
-                key = (int(nxt[0] // CELL), int(nxt[1] // CELL), int(nxt[2] // 40), first is None and a)
+                nxt, h, m, after = _walk(st, a, future, f, n, aimed)
+                item = (hits + (1 if h else 0), near + m, math.hypot(nxt[0] - cx, nxt[1] - cy), nxt, first or a, after)
+                key = (int(nxt[0] // CELL), int(nxt[1] // CELL), int(nxt[2] // 40), first is None and a,
+                       tuple((int(ax // 10), int(ay // 10)) for _, ax, ay in after))
                 old = best.get(key)
                 if old is None or item[:3] < old[:3]:
                     best[key] = item
-        beam = sorted(best.values(), key=lambda t: (t[0], t[1] + t[2] * 0.02))[:BEAM]
+        beam = sorted(best.values(), key=lambda t: (t[0], t[1] + t[2] * 0.02))[:BEAM * 4 if future[1] else BEAM]  # 有待放出的突袭时多留几条路线(放出前大家代价一样)
         f += n
     return beam[0][4] if beam and beam[0][4] is not None else (0, 0)
+
+
+def _clearance(b):
+    """红心离"此刻碰上就扣血"的颗粒最近还有多远(扣掉判定半径;蓝/橙颗粒按此刻动没动算)。"""
+    best = 1e9
+    bx, by, bw, bh = b.arena.rect()
+    for p in b.pellets:
+        if p.wait is not None or p.color == "green" or not (bx < p.x < bx + bw and by < p.y < by + bh):
+            continue
+        if (p.color == "blue" and not b.soul.moving) or (p.color == "orange" and b.soul.moving):
+            continue
+        d = math.hypot(p.x - b.soul.x, p.y - b.soul.y) - (br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE * p.size)
+        best = min(best, d)
+    return best
 
 
 def run_bot(battle, hz=10, horizon=1.5, limit=30.0):
@@ -229,6 +295,7 @@ def run_bot(battle, hz=10, horizon=1.5, limit=30.0):
     seen_spawn = 0
     ended = False
     tick = 0
+    min_clear = 1e9
     while b.running and b.el < limit:
         if tick % step_frames == 0:
             a = _plan(b, queued, step_frames, delay_frames, horizon)
@@ -239,6 +306,7 @@ def run_bot(battle, hz=10, horizon=1.5, limit=30.0):
         if b.soul.blue_t > 0 and a[1] < 0:
             b.press_jump()
         evs = b.step(FRAME)
+        min_clear = min(min_clear, _clearance(b))
         # (c) 出生点
         if b.spawn_count != seen_spawn:
             seen_spawn = b.spawn_count
@@ -249,7 +317,7 @@ def run_bot(battle, hz=10, horizon=1.5, limit=30.0):
                         spawn_close += 1
         if any(e.kind == "wave_end" for e in evs):
             ended = True
-    return {"hits": b.hit_count, "spawn_close": spawn_close, "el": b.el, "ended": ended}
+    return {"hits": b.hit_count, "spawn_close": spawn_close, "el": b.el, "ended": ended, "min_clear": min_clear}
 
 
 # ------------------------------------------------------------------ (c) 静止红心 vs aimed 偏移
@@ -291,6 +359,32 @@ def passes(summary):
     return summary["zero"] >= 0.95 * summary["n"] and summary["le1"] == summary["n"]
 
 
+# ------------------------------------------------------------------ (d) 第 3 关固定连招
+COMBO_LIMITS = ((1.0, 0), (1.3, 1))  # (k, 最多受伤几次)
+
+
+def check_combo(round_no, k):
+    st, plan, b = make_wave(3, 2, round_no, k, 1)
+    r = run_bot(b)
+    r["kinds"] = list(plan.kinds)
+    return r
+
+
+def report_combo():
+    """打印逐回合的表,返回不通过的行数。"""
+    bad = 0
+    print("第 3 关第二阶段固定连招:")
+    print("%-5s %-4s %-6s %-9s %-5s  %s" % ("回合", "k", "受伤", "最小净空", "通过", "花样"))
+    for rnd in range(1, len(D.L3_COMBO) + 1):
+        for k, limit in COMBO_LIMITS:
+            r = check_combo(rnd, k)
+            ok = r["hits"] <= limit and r["ended"]
+            bad += 0 if ok else 1
+            clear = "-" if r["min_clear"] > 1e8 else "%.1f" % r["min_clear"]
+            print("%-5d %-4.1f %-6d %-9s %-5s  %s" % (rnd, k, r["hits"], clear, "OK" if ok else "FAIL", "+".join(r["kinds"])), flush=True)
+    return bad
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="关卡弹幕可躲性检查")
     ap.add_argument("--level", type=int, default=1, choices=[1, 2, 3])
@@ -306,12 +400,14 @@ def main(argv=None):
     for lvl in levels:
         spec = D.LEVELS[lvl]
         for phase in (1, 2, 3):
+            if lvl == 3 and phase == 2:
+                continue  # 固定连招,下面单独逐回合查
             if phase == 1:
                 rounds = list(range(1, spec.p1_rounds + 1))  # 第一阶段每个回合都是固定花样,逐个查
             else:
                 rounds = [1] if phase == 3 else [1, 3]
             for rnd in rounds:
-                for k in KS:
+                for k in D.k_grid(phase):  # 按阶段取真实能到的范围(第一阶段到 1.3、第二阶段到 1.2、第三阶段到 1.0)
                     res = check_cell(lvl, phase, rnd, k, args.seeds, args.hz, args.horizon)
                     s = summarize(res)
                     ok = passes(s)
@@ -323,7 +419,13 @@ def main(argv=None):
                                 worst = (name, val, lo)
                     print("%-5d %-6d %-5d %-4.1f %-8s %-8s %-6d %-5s  %s" % (
                         lvl, phase, rnd, k, "%d/%d" % (s["zero"], s["n"]), "%d/%d" % (s["le1"], s["n"]), s["spawn_close"],
-                        "OK" if ok else "FAIL", "%s %.1f(下限 %.1f)" % worst if worst else "-"))
+                        "OK" if ok else "FAIL", "%s %.1f(下限 %.1f)" % worst if worst else "-"), flush=True)
+                    if not ok:
+                        for sd, r in enumerate(res, 1):
+                            if r["hits"]:
+                                print("      seed %d 受伤 %d 次: %s" % (sd, r["hits"], "+".join(r["kinds"])), flush=True)
+    if 3 in levels:
+        bad += report_combo()
     print("用时 %.1f 秒,%d 组不通过" % (time.time() - t0, bad))
     return 1 if bad else 0
 

@@ -63,12 +63,12 @@ check("(a) 报告里有 wall 洞净宽 31 点(48-17)、ring 缺口弦长", "wall
 check("(a) 静态检查能抓到太窄的洞(造一个下限 99 的应该报违规)", cl.static_report(plan) is not None and any(v < 99 for v, lo in m.values()))
 
 # ================================================================ (b) 动态可达性
-TEST_KS = (0.7, 1.3)  # 难度系数的两个端点(CLI 里还有 1.0)
+# 难度系数的格子按阶段取真实能到的范围:0.7 和 D.max_k(phase)(第一阶段 1.3、第二阶段 1.2、第三阶段 1.0;CLI 里还有 1.0)
 total = {"n": 0, "spawn": 0}
 failed = []
 two_kinds_waves = 0
 for phase, rnd in ((1, 1), (1, 2), (2, 1), (2, 3), (3, 1)):
-    for k in TEST_KS:
+    for k in sorted({0.7, D.max_k(phase)}):
         res = cl.check_cell(1, phase, rnd, k, 2, hz=8)
         s = cl.summarize(res)
         total["n"] += s["n"]

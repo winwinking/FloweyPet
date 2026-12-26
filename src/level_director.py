@@ -43,6 +43,12 @@ VALID_KEYS = tuple(p.key for p in br.PAT) + ("heal", "healDrop", "drift")
 HEAL_KEYS = ("heal", "healDrop")
 
 
+# 放的时候数量倍率当 1.0 的花样(关卡层的例外,不改 battle_rules 里的花样本身):
+# burst 的 10 颗是围着红心的一圈,同时向内收,缝隙在交会点只有约 22px(红心判定直径 17px);
+# 乘 k=1.2 变成 12 颗缝隙更窄,检查表里机器人躲不过去,所以数量固定 10,速度照常乘。和 ring/orbit 不乘数量同理。
+COUNT_FIXED = ("burst",)
+
+
 class Cue(object):
     """时间表里的一项:t 秒时放 key;opts 目前只认 {"gap": n}(ring/orbit 的缺口颗数覆盖,只对这一次生效)。"""
 
@@ -107,14 +113,18 @@ class ScriptedDirector(br.Director):
 
     def _fire(self, battle, cue):
         old_gap = battle.diff.get("gap")
+        old_count = battle.count_mult
         if "gap" in cue.opts:
             battle.diff["gap"] = cue.opts["gap"]
+        if cue.key in COUNT_FIXED:
+            battle.count_mult = 1.0
         try:
             if cue.key in br.BY:
                 battle.begin_pattern(br.BY[cue.key])
             else:  # heal / healDrop / drift:和 EndlessDirector 放回血一样,不发 new_pattern
                 battle.start_pattern(cue.key)
         finally:
+            battle.count_mult = old_count
             if "gap" in cue.opts:
                 battle.diff["gap"] = old_gap
 

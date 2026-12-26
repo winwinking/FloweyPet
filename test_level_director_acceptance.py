@@ -202,6 +202,32 @@ check("ScriptedDirector 继承 Director 接口", issubclass(ld.ScriptedDirector,
 auto = br.Battle("normal", seed=3)
 check("Battle 默认 endless=True: 默认导演还是 EndlessDirector", isinstance(auto.director, br.EndlessDirector))
 
+# ---------------------------------------------------------------- burst 数量固定 10(§2.5 的例外),其它花样照常乘 count_mult
+for cm in (1.0, 1.2, 1.3):
+    b, d = wave([(0.0, "burst")], 2.0, god=True, count_mult=cm)
+    run(b, 0.05)
+    check("count_mult=%.1f: burst 仍是 10 颗" % cm, b.spawn_count == 10, str(b.spawn_count))
+b, d = wave([(0.0, "burst"), (0.5, "spiral")], 2.0, god=True, count_mult=1.3)
+run(b, 0.6)
+b0, d0 = wave([(0.5, "spiral")], 2.0, god=True, count_mult=1.3)
+run(b0, 0.6)
+check("burst 放完后 count_mult 还原(同一波里后面的 spiral 照常乘 1.3)", b.count_mult == 1.3 and b.spawn_count - 10 == b0.spawn_count and b0.spawn_count > 0, "%d %d" % (b.spawn_count, b0.spawn_count))
+for key in ("rain", "fan", "spiral", "boomerang"):
+    bb, dd = wave([(0.0, key)], 4.0, god=True, count_mult=1.0)
+    run(bb, 3.5)
+    b2, d2 = wave([(0.0, key)], 4.0, god=True, count_mult=1.3)
+    run(b2, 3.5)
+    check("其它花样照常乘 k: %s 1.3x(%d) > 1x(%d)" % (key, b2.spawn_count, bb.spawn_count), b2.spawn_count > bb.spawn_count)
+b, d = wave([(0.0, "burst")], 2.0, god=True, speed_mult=1.1)
+run(b, 1.0)
+b2, d2 = wave([(0.0, "burst")], 2.0, god=True, speed_mult=1.0)
+run(b2, 1.0)
+check("burst 的速度照常乘 speed_mult", sum(abs(p.vx) + abs(p.vy) for p in b.pellets) > sum(abs(p.vx) + abs(p.vy) for p in b2.pellets))
+raw = br.Battle("normal", seed=1, count_mult=1.5, director=br.Director())
+raw.start()
+raw.start_pattern("burst")
+check("battle_rules 里 burst 本身没变(直接放,count_mult=1.5 -> 15 颗)", raw.spawn_count == 15, str(raw.spawn_count))
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")

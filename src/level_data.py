@@ -5,7 +5,7 @@
 from collections import namedtuple
 
 # ------------------------------------------------------------------ 三关数字
-# p1_script:   第一阶段每个回合放哪些花样(固定,不随机)
+# p1_script:   第一阶段每个回合放哪些花样(固定,不随机;蓝/橙颗粒第一次出现就在这里)
 # patterns:    第二、三阶段从这个池里抽(本关能出现的全部花样)
 # p2_kinds:    第二阶段每波同时放几种花样 = (底数, 从第几回合起换成 high, high 里随机抽一个数)
 # heal_scale:  回血量倍率(heal 3 / healDrop 2 乘它,四舍五入)
@@ -21,9 +21,33 @@ _L3 = _L2 + ("orangeWall", "spiral", "orbit", "laser", "boomerang", "shrink")
 
 LEVELS = {
     1: LevelDef(1, 20, 3, 2, 4, 4, _L1, (("rain",), ("aimed",)), 0.4, 5.0, 7.0, 5.0, (1, 3, (2,)), 1.0),
-    2: LevelDef(2, 30, 4, 3, 6, 6, _L2, (("homing",), ("burst",), ("split",)), 0.0, 5.0, 8.0, 5.0, (2, 1, (2,)), 1.5),
-    3: LevelDef(3, 40, 5, 3, 8, 8, _L3, (("boomerang",), ("orbit",), ("laser",)), 0.0, 5.0, 9.0, 5.0, (2, 3, (2, 3)), 2.0),
+    2: LevelDef(2, 30, 4, 3, 6, 6, _L2, (("blueWall",), ("homing",), ("burst",)), 0.0, 5.0, 8.0, 5.0, (2, 1, (2,)), 1.5),
+    3: LevelDef(3, 40, 5, 3, 8, 8, _L3, (("orangeWall",), ("laser",), ("boomerang",)), 0.0, 5.0, 9.0, 5.0, (2, 3, (2, 3)), 2.0),
 }
+
+# 第 3 关第二阶段是固定连招(不随机抽):回合 -> [(第几秒, 花样)]。越往后越密。
+# 相邻两回合没有相同的花样;第 COMBO_LOOP_FROM~8 回合两两没有相同的花样,打完第 8 回合还没进第三阶段就在这几回合里循环。
+# 每回合花样内部的随机数固定用 seed = COMBO_SEED + 第几回合(连招表里的序号),死了重来一模一样。
+L3_COMBO = (
+    ((0.3, "blueWall"), (3.4, "laser"), (5.4, "orangeWall")),
+    ((0.3, "shrink"), (1.2, "spiral"), (5.6, "spiral")),
+    ((0.3, "boomerang"), (1.6, "homing"), (5.4, "boomerang")),
+    ((0.3, "wall"), (1.8, "fan"), (4.4, "burst"), (6.6, "fan")),
+    ((0.3, "orbit"), (2.6, "laser"), (4.6, "laser"), (6.6, "laser")),
+    ((0.3, "blueWall"), (2.6, "spiral"), (4.8, "orangeWall")),
+    ((0.3, "shrink"), (1.2, "boomerang"), (3.0, "aimed"), (5.0, "boomerang"), (6.8, "aimed")),
+    ((0.3, "split"), (1.6, "homing"), (3.8, "laser"), (5.2, "split"), (6.4, "homing")),
+)
+COMBO_LOOP_FROM = 6
+COMBO_SEED = 3600
+
+
+def combo_index(round_no):
+    """第二阶段第 round_no 回合(从 1 起)用连招表的第几条(从 1 起)。"""
+    if round_no <= len(L3_COMBO):
+        return round_no
+    return COMBO_LOOP_FROM + (round_no - len(L3_COMBO) - 1) % (len(L3_COMBO) - COMBO_LOOP_FROM + 1)
+
 
 # 本关"新增"的花样(用来讲规则 / 第一阶段挑温和的)
 NEW_PATTERNS = {
@@ -49,6 +73,27 @@ K_PERFECT_1 = 0.10
 K_PERFECT_2 = 0.20  # 连续完美(封顶)
 K_MERCY_P1 = 0.10  # 第一阶段点 MERCY:下一波
 K_PHASE3 = -0.20
+def max_k(phase):
+    """这个阶段按规则真实能到的最大难度系数(从上面的常量算出来,不写死):
+    第一阶段 = 1 + 连续完美 + 第一阶段点 MERCY(1.3);第二阶段 = 1 + 连续完美(1.2,MERCY 加成只在第一阶段);
+    第三阶段 = 1 + 连续完美 + K_PHASE3(1.0)。都夹在 K_MIN~K_MAX。"""
+    k = K_BASE + K_PERFECT_2
+    if phase == 1:
+        k += K_MERCY_P1
+    elif phase == 3:
+        k += K_PHASE3
+    return round(min(K_MAX, max(K_MIN, k)), 4)
+
+
+def k_grid(phase):
+    """check_levels 验这个阶段用的难度系数格子:0.7、1.0 和这个阶段真实能到的最大值(去重)。"""
+    out = []
+    for k in (K_MIN, K_BASE, max_k(phase)):
+        if k not in out:
+            out.append(k)
+    return tuple(out)
+
+
 SPEED_HALF = 0.5  # 速度只吃一半变化: 1 + (k-1)*0.5
 PHASE1_COUNT = 0.7  # 第一阶段"温和"(颗粒少、慢):不算进 k 的固定倍率
 PHASE1_SPEED = 0.85

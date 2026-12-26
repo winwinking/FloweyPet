@@ -82,12 +82,12 @@ check("EXCLUSIVE 含 soul / ring / orbit,ONCE_ONLY 保留 ring / orbit",
       {"soul", "ring", "orbit"} <= set(lr.EXCLUSIVE) and set(lr.ONCE_ONLY) == {"ring", "orbit"})
 mixed = []
 solo = set()
-for level in (1, 2, 3):
+for level, phase in ((1, 2), (2, 2), (3, 3)):  # 第 3 关第二阶段是固定连招(不随机抽),随机抽的是它的第三阶段;连招单独在下面验
     for rnd in range(1, 10):
         for sd in range(1, 40):
             st = lr.LevelState(level, seed=sd)
-            st.jump_to(2, rnd)
-            kinds = st._choose_kinds(random.Random(sd), st.spec.p2_duration)
+            st.jump_to(phase, rnd)
+            kinds = st._choose_kinds(random.Random(sd), st._duration())
             for k in ("ring", "orbit", "soul"):
                 if k in kinds:
                     solo.add(k)
@@ -124,6 +124,27 @@ win._say_now("hit")
 check("弹幕中途的 hit 也走 said_line,不进入等待", got == [("打中啦", "evil", "hit")] and win._wait != "say", str(got))
 check("窗口没有旧的 said 信号", not hasattr(win, "said"))
 win.close()
+
+
+# 第 3 关第二阶段固定连招: ring / orbit / soul 只出现在脚本写好的位置(连招表里写了才有,不会随机冒出来)
+_combo_ok = True
+_combo_where = set()
+for _rnd in range(1, 25):
+    _st = lr.LevelState(3, seed=_rnd)
+    _st.jump_to(2, _rnd)
+    _plan = _st.plan_wave(random.Random(_rnd))
+    _idx = D.combo_index(_rnd)
+    _script = D.L3_COMBO[_idx - 1]
+    _want = [c for c in _script if c[0] < _plan.duration]
+    for _c in _plan.cues:
+        if _c[1] in ("ring", "orbit", "soul") and _c not in _want:
+            _combo_ok = False
+    _got = [c for c in _plan.cues if c[1] in ("ring", "orbit", "soul")]
+    _exp = [c for c in _want if c[1] in ("ring", "orbit", "soul")]
+    if _got != _exp:
+        _combo_ok = False
+    _combo_where.update(c[1] for c in _got)
+check("第 3 关第二阶段固定连招里 ring/orbit/soul 只出现在脚本写好的位置(24 个回合,含循环;连招里有 orbit)", _combo_ok and "orbit" in _combo_where, str(_combo_where))
 
 print()
 if FAILURES:
