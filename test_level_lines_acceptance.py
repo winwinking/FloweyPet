@@ -113,6 +113,65 @@ check("关卡源码里没有字面量【占位】(占位句只写在 json 里)",
 check("battle_lines 的 8 个池没被动(dialogues_battle.json 仍是原来的 8 个)",
       set(k for k in json.loads((ROOT / "dialogues_battle.json").read_text(encoding="utf-8")) if not k.startswith("_")) == set(battle_lines.POOL_NAMES))
 
+
+# ---------------------------------------------------------------- 正式台词入库(Jo 定稿的 145 条)之后的规则
+_all_text = (ROOT / "dialogues_levels.json").read_text(encoding="utf-8")
+check("json 里没有任何'（占位：'", "（占位：" not in _all_text and "(占位:" not in _all_text)
+_bad_len = [(n, e) for n in pool_names for e in raw[n] if isinstance(e["text"], list) and len(e["text"]) != len(e["face"])]
+check("每条 text / face 都是等长数组", not _bad_len and all(isinstance(e["text"], list) and isinstance(e["face"], list) for n in pool_names for e in raw[n]), str(_bad_len[:2]))
+check("没有空的段落、没有只剩叙述记号的段落", all(t_.strip() not in ("", "*") for n in pool_names for e in raw[n] for t_ in e["text"]))
+check("叙述段落的表情栏是 neutral 占位(叙述不画表情)", all(f_ == "neutral" for n in pool_names for e in raw[n] for t_, f_ in zip(e["text"], e["face"]) if level_lines.is_narration(t_)))
+check("叙述类池的每一条都只有叙述", all(level_lines.is_narration(t_) for n in D.NARRATION_POOLS for e in raw[n] for t_ in e["text"]))
+check("池名集合仍然和 level_data.POOLS 一字不差(76 个)", pool_names == set(D.POOLS) and len(pool_names) == 76)
+check("每个池至少一条", all(raw[n] for n in pool_names))
+_multi = [n for n in pool_names if any(len(e["text"]) > 1 for e in raw[n])]
+check("多段台词是一条里的多段(一句一个表情),不是一句里塞斜杠", not any(" / " in t_ for n in pool_names for e in raw[n] for t_ in e["text"]))
+check("没有句子里夹着没拆开的表情箭头", not any("→" in t_ for n in pool_names for e in raw[n] for t_ in e["text"]))
+# Jo 同意的 4 处修正
+def _entries(n):
+    return [e["text"] for e in raw[n]]
+
+
+check("修正: open_first_lv1 的按钮介绍拆成 3 句(smile → smirk → wink),问号前没有空格",
+      any(e["text"][-3:] == ["好！游戏开始~", "下面有四个按钮——", "我为什么要告诉你是什么意思？"] and e["face"][-3:] == ["smile", "smirk", "wink"] for e in raw["open_first_lv1"]))
+check("修正: fight_dodge 拆成 太慢了~ / 我在下面呢~~(wink → sneaky_grin)",
+      any(e["text"][-2:] == ["太慢了~", "我在下面呢~~"] and e["face"][-2:] == ["wink", "sneaky_grin"] for e in raw["fight_dodge"]))
+check("修正: fight_take 是 …… / ……(serious → calm)",
+      any(e["text"][-2:] == ["……", "……"] and e["face"][-2:] == ["serious", "calm"] for e in raw["fight_take"]))
+check("修正: mercy_reject 拆成 饶恕？嘻嘻~ / 你在开玩笑吧~？(grin → creepy)",
+      any(e["text"][-2:] == ["饶恕？嘻嘻~", "你在开玩笑吧~？"] and e["face"][-2:] == ["grin", "creepy"] for e in raw["mercy_reject"]))
+check("同一个池里叙述 + 小花的话 -> 每句小花的话一条,前面带它上方的叙述(threat_p1 每条第一段是叙述)",
+      len(raw["threat_p1"]) >= 2 and all(level_lines.is_narration(e["text"][0]) and len(e["text"]) > 1 for e in raw["threat_p1"]))
+check("fight_reload: 每条都先出那句叙述再出回话", len(raw["fight_reload"]) >= 2 and len({e["text"][0] for e in raw["fight_reload"]}) == 1 and all(len(e["text"]) > 1 for e in raw["fight_reload"]))
+
+# {n} = 总死亡次数: < 2 不抽含 {n} 的那条,>= 2 才可能抽到并替换
+_n_entries = [e for e in raw["gameover_narr"] if any("{n}" in t_ for t_ in e["text"])]
+check("gameover_narr 里有含 {n} 的条目,也有不含的", _n_entries and len(_n_entries) < len(raw["gameover_narr"]))
+real = level_lines.LevelLines()
+for deaths in (None, 0, 1):
+    real.context.clear()
+    if deaths is not None:
+        real.context["n"] = deaths
+    got = [real.pick("gameover_narr") for _ in range(300)]
+    check("总死亡次数 %s < 2: 300 次抽 gameover_narr 都不含 {n}、也不含没替换的花括号" % deaths, all(g is not None and "{" not in "".join(g["text"]) for g in got))
+real.context["n"] = 2
+got = ["".join(real.pick("gameover_narr")["text"]) for _ in range(400)]
+check("总死亡次数 = 2: 抽得到含数字的那条,{n} 已替换成 2", any("第 2 次" in g for g in got) and not any("{" in g for g in got))
+real.context["n"] = 17
+got = ["".join(real.pick("gameover_narr")["text"]) for _ in range(400)]
+check("总死亡次数 = 17: 替换成 17", any("第 17 次" in g for g in got))
+real.context["n"] = True
+check("n 不是整数(布尔)当没有: 不抽含 {n} 的", all("{" not in "".join(real.pick("gameover_narr")["text"]) for _ in range(100)))
+only_n = level_lines.LevelLines(pools={"p": [{"text": ["* 第 {n} 次"], "face": ["neutral"]}]})
+check("池里只有含 {n} 的条目且死亡 < 2: 抽不到(None、不抛异常)", only_n.pick("p") is None and only_n.segments("p") == [])
+only_n.context["n"] = 5
+check("死亡 >= 2 了就抽得到", only_n.pick("p")["text"] == ["* 第 5 次"])
+check("替换不改原池(再改 context 又变)", (only_n.context.__setitem__("n", 9), only_n.pick("p")["text"])[1] == ["* 第 9 次"])
+check("segments_at(按序号取)也替换 {n}、含 {n} 但死亡不够时退回随机抽", only_n.segments_at("p", 0)[0]["text"] == "* 第 9 次")
+twice = level_lines.LevelLines(pools={"p": [{"text": "a", "face": "neutral"}, {"text": "b", "face": "neutral"}]}, rng=__import__("random").Random(1))
+seq = [twice.pick("p")["text"] for _ in range(40)]
+check("LevelLines 自己的抽取: 同一个池不连续抽到同一条", all(a != b for a, b in zip(seq, seq[1:])))
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")

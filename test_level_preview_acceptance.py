@@ -135,7 +135,8 @@ check("预览窗口: 读的是真的 dialogues_levels.json(76 个池)", len(win.
 check("预览窗口固定 scale=2(640x600 物理)", win.scale_px == 2)
 win.start()
 run_until(win, lambda: win.mode == lw.MODE_MENU)
-check("预览窗口: 开场(占位台词)走完进玩家回合,叙述框是第二阶段的占位旁白", win.mode == lw.MODE_MENU and win._narr_pages[0].startswith("* （占位：turn_narr_p2"), str(win._narr_pages))
+_p2_narr = {s["text"] for e in win._lines.pools["turn_narr_p2"] for s in __import__("battle_lines").to_segments(e)}
+check("预览窗口: 开场走完进玩家回合,叙述框是第二阶段的叙述(turn_narr_p2 池里的一句)", win.mode == lw.MODE_MENU and win._narr_pages[0] in _p2_narr, str(win._narr_pages))
 win.close()
 args = battle_preview.parse_args(["--mode", "levels"])
 win = battle_preview.make_level_window(args)

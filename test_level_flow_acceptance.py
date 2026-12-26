@@ -499,6 +499,20 @@ check("第 1 关一共打了 2 + 4 回合(第一阶段 2 回合 + 第二阶段�
 check("通关: clears[1] == 1", win.ls.counters.clears[1] == 1)
 win.close()
 
+
+# ===================================================================== 7 {n} = 总死亡次数(教学关不算)
+import level_save  # noqa: E402
+
+_pr = level_save.LevelProgress()
+_pr.data["tutorial"] = "done"
+_pr.data["unlocked"] = 1
+_pr.data["deaths_total"] = 6
+_w = lw.LevelWindow(level=1, progress=_pr, god=False, seed=3, lines=LevelLines(), assets=ASSETS, battle_assets=BASSETS)
+_w.start()
+_w._enter_over()
+check("game over 画面开着时,台词上下文里 n = 总死亡次数(进度里的 deaths_total)", _w._lines.context.get("n") == 6, str(_w._lines.context))
+_w.close()
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")

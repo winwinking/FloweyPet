@@ -1056,7 +1056,12 @@ class LevelWindow(QWidget):
                 break
         self._set_narr(text)
 
+    def _sync_lines_context(self):
+        """台词里的 {n} = 总死亡次数(教学关不算)。"""
+        self._lines.context["n"] = self.progress.deaths_total
+
     def _enter_over(self):
+        self._sync_lines_context()
         if self._battle is not None:
             self._set_arena_rect(self._battle.arena.rect())
         self._battle = None
