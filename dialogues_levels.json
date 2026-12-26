@@ -829,30 +829,22 @@
   "fight_take": [
     {
       "text": [
-        "……",
-        "……"
+        "* ……Flowey 没有躲开。",
+        "……砍吧。"
       ],
       "face": [
-        "serious",
-        "calm"
+        "neutral",
+        "neutral"
       ]
     },
     {
       "text": [
+        "* ……Flowey 没有躲开。",
         "……",
         "……"
       ],
       "face": [
-        "serious",
-        "calm"
-      ]
-    },
-    {
-      "text": [
-        "……",
-        "……"
-      ],
-      "face": [
+        "neutral",
         "serious",
         "calm"
       ]

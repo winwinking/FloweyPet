@@ -136,8 +136,10 @@ check("修正: open_first_lv1 的按钮介绍拆成 3 句(smile → smirk → wi
       any(e["text"][-3:] == ["好！游戏开始~", "下面有四个按钮——", "我为什么要告诉你是什么意思？"] and e["face"][-3:] == ["smile", "smirk", "wink"] for e in raw["open_first_lv1"]))
 check("修正: fight_dodge 拆成 太慢了~ / 我在下面呢~~(wink → sneaky_grin)",
       any(e["text"][-2:] == ["太慢了~", "我在下面呢~~"] and e["face"][-2:] == ["wink", "sneaky_grin"] for e in raw["fight_dodge"]))
-check("修正: fight_take 是 …… / ……(serious → calm)",
-      any(e["text"][-2:] == ["……", "……"] and e["face"][-2:] == ["serious", "calm"] for e in raw["fight_take"]))
+check("修正: fight_take 是两条(每条先出叙述 * ……Flowey 没有躲开。): [叙述, ……砍吧。](neutral, neutral)和 [叙述, ……, ……](neutral, serious, calm)",
+      raw["fight_take"] == [{"text": ["* ……Flowey 没有躲开。", "……砍吧。"], "face": ["neutral", "neutral"]},
+                            {"text": ["* ……Flowey 没有躲开。", "……", "……"], "face": ["neutral", "serious", "calm"]}], str(raw["fight_take"]))
+check("fight_take 每条都带叙述、不是三条一模一样", all(level_lines.is_narration(e["text"][0]) for e in raw["fight_take"]) and len({str(e) for e in raw["fight_take"]}) == 2)
 check("修正: mercy_reject 拆成 饶恕？嘻嘻~ / 你在开玩笑吧~？(grin → creepy)",
       any(e["text"][-2:] == ["饶恕？嘻嘻~", "你在开玩笑吧~？"] and e["face"][-2:] == ["grin", "creepy"] for e in raw["mercy_reject"]))
 check("同一个池里叙述 + 小花的话 -> 每句小花的话一条,前面带它上方的叙述(threat_p1 每条第一段是叙述)",
