@@ -79,7 +79,7 @@ check("友谊颗粒: 躲开就打不中,波自己结束", not b.over and b.hit_c
 b, n = play(tut.RING)
 check("圈: 缺口 5 颗(16-5=11 颗),站着不动会死", n == 11 and b.over and b.el > 5.0, "%d %.2f" % (n, b.el))
 check("圈: 速度慢(speed_mult 0.6)、伤害 20、发射点在框顶上方", tut.make_battle(tut.RING, random.Random(1)).mult() == 0.6
-      and tut.make_battle(tut.RING, random.Random(1)).diff["dmg"] == 20 and tut.make_battle(tut.RING, random.Random(1)).speakers[0].origin == (160.0, 8.0))
+      and tut.make_battle(tut.RING, random.Random(1)).diff["dmg"] == 20 and tut.make_battle(tut.RING, random.Random(1)).speakers[0].origin == (160.0, -14.0))
 esc = [cl.run_bot(tut.make_battle(tut.RING, random.Random(sd))) for sd in range(1, 9)]
 check("圈: 机器人(键盘速度、0.15 秒反应)8 个 seed 全钻得出去", all(r["hits"] == 0 and r["ended"] for r in esc), str([r["hits"] for r in esc]))
 
@@ -143,8 +143,9 @@ win.start()
 prog = win.progress
 check("全新存档: 打开就是教学关,立即存 midway", win._tut == tut.PELLET1 and prog.tutorial == "midway" and win.saves == ["midway"])
 img = win.render_frame()
-check("教学关没有四个按钮(按钮那一带全黑),有 LV/HP 行", all(img.pixel(x, y) == 0xFF000000 for y in range(440, 482, 2) for x in range(0, 640, 3))
-      and any(img.pixel(x, y) != 0xFF000000 for y in range(405, 432) for x in range(0, 400)))
+_oyp = win._oy * 2  # 预览窗口上方多出来的那一条(物理像素)
+check("教学关没有四个按钮(按钮那一带全黑),有 LV/HP 行", all(img.pixel(x, y + _oyp) == 0xFF000000 for y in range(lw.BTN_PHYS_Y, lw.BTN_PHYS_Y + 42, 2) for x in range(0, 640, 3))
+      and any(img.pixel(x, y + _oyp) != 0xFF000000 for y in range(lw.STATUS_Y * 2 - 22, lw.STATUS_Y * 2 + 4) for x in range(0, 400)))
 run_until(win, lambda: in_wave(win))
 check("开场 tut_intro 后放第一颗", win.log == ["<tut_intro>"])
 run_until(win, lambda: win._dying is not None)

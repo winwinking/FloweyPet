@@ -127,11 +127,13 @@ class RoundEnd(object):
         self.phase_changed = phase_changed
 
 
-def make_battle(plan, rng, arena_box=D.ARENA_BOX, speakers=None, god=False):
+def make_battle(plan, rng, arena_box=None, speakers=None, god=False):
     """把 WavePlan 变成这一波的 Battle(每波一个新 Battle,hp 继承;Battle 里 say 事件一律由关卡层忽略)。
     plan.seed 不为 None(固定连招)时花样内部的随机数用它,不用传进来的 rng。"""
     if plan.seed is not None:
         rng = random.Random(plan.seed)
+    if arena_box is None:
+        arena_box = plan.arena_box  # 这一波的框形状(见 level_data.wave_box)
     director = ScriptedDirector(plan.cues, plan.duration)
     if speakers is None:
         speakers = [br.Speaker(D.SPEAKER_ORIGIN)]
@@ -502,7 +504,7 @@ class LevelState(object):
             phase=phase, round_in_phase=self.round_in_phase + 1, level=self.level, kinds=kinds, cues=cues,
             duration=duration, k=k, speed=round(speed, 4), count=round(count, 4), aim_bias=aim_bias, dmg=spec.dmg,
             hp=self.hp, max_hp=self.max_hp, heal_amount=heal_amount, green=green, extra_aimed=extra_aimed,
-            pre_say=pre, loaded=self.just_loaded, seed=seed, combo=combo,
+            pre_say=pre, loaded=self.just_loaded, seed=seed, combo=combo, arena_box=D.wave_box(kinds),
         )
         # 一次性标记用掉了
         self.just_loaded = False

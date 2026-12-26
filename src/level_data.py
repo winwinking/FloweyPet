@@ -108,11 +108,39 @@ TIRED_AFTER = 3  # 第二阶段回合数超过 最少回合+3 后每回合动摇
 P3_WAITING_ROUNDS = 2  # 第三阶段连续这么多回合没点 MERCY -> phase3_waiting
 FLOWEY_FLIRT_CHANCE = 0.5
 
-# 弹幕框的位置(B2 方案 A):弹幕框上移,下面留给 HP 行和按钮
-ARENA_BOX = (62, 24, 196, 172)
-# 发射点(fan / drift 从这里出):框顶正上方,和无尽模式"发射点在框顶上方"同理。
-# Speaker 默认的 (160, 96) 在上移后的框里面,颗粒会从框中间冒出来。
-SPEAKER_ORIGIN = (160, 8)
+# 窗口布局(第 4 轮,原版 Sans / Toriel 式): 关卡窗口贴在桌面小花脚下,从上到下只有"框的区域 / LV HP 行 / 四个按钮"。
+# 框的底边固定在 BOX_BOTTOM,变高时往上长(朝小花那边长);水平居中在 BOX_CX。
+BOX_BOTTOM = 178
+BOX_CX = 160
+ARENA_BOX = (62, 6, 196, 172)  # 大框(默认形状):框的最大形状,窗口的框区域按它定高
+# 发射点(fan / drift 从这里出): 框顶上方。附着在真小花上时用小花头部的屏幕位置换算,落在框里面才退回它。
+SPEAKER_ORIGIN = (160, -14)
+
+# 框随招式变形: 只有这几种招式换形状,别的招式一律是大框 ARENA_BOX。一波里的招式要不同形状时取大框。
+SHAPE_BIG = (196, 172)
+SHAPE_SMALL = (120, 120)  # 小方块: burst / orbit / ring
+SHAPE_FLAT = (240, 84)  # 扁长条: soul / wall / blueWall / orangeWall
+PATTERN_SHAPES = {
+    "burst": SHAPE_SMALL, "orbit": SHAPE_SMALL, "ring": SHAPE_SMALL,
+    "soul": SHAPE_FLAT, "wall": SHAPE_FLAT, "blueWall": SHAPE_FLAT, "orangeWall": SHAPE_FLAT,
+}
+
+
+def box_for_shape(shape):
+    """形状 (w, h) -> 框矩形 (x, y, w, h): 底边固定、水平居中。"""
+    w, h = shape
+    return (BOX_CX - w // 2, BOX_BOTTOM - h, w, h)
+
+
+def wave_shape(kinds):
+    """这一波的框形状: 所有招式的形状一样就用它,不一样(或没有招式)就取大框。"""
+    shapes = {PATTERN_SHAPES.get(k, SHAPE_BIG) for k in kinds}
+    return shapes.pop() if len(shapes) == 1 else SHAPE_BIG
+
+
+def wave_box(kinds):
+    return box_for_shape(wave_shape(kinds))
+
 
 # FIGHT
 BAR_SECONDS = 1.2  # 光标走完整条的时间

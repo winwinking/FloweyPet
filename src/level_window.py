@@ -36,7 +36,7 @@ from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
 from level_lines import LevelLines, is_narration
 from level_bubble import paint_bubble
-from pet_fx import BURROW_FRAME_S, BURROW_HOLD_S, BURROW_TOTAL_S
+from pet_fx import BURROW_TOTAL_S, burrow_frame_index, whitened
 from win_zorder import apply_topmost
 
 W = rules.W
@@ -65,11 +65,16 @@ MUTED = "#8e8e8e"
 YELLOW = "#ffe100"
 HP_LOST = "#c4161c"
 
-TEXT_BOX = (16, 126, 288, 70)  # 叙述阶段的宽扁文本框(逻辑坐标);底边和弹幕框底边(24+172=196)对齐
+# 窗口布局(第 4 轮): 窗口贴在桌面小花脚下,从上到下只有 框的区域 / LV HP 行 / 四个按钮。框的底边固定(BOX_BOTTOM),
+# 变高时往上长。坐标都是"视图坐标"(窗口内容区,左上角 0,0);预览模式(没有真小花)窗口上方多一条 PREVIEW_TOP 高的区域画小花。
+LH = 236  # 窗口内容区高度(逻辑像素): 框区域 6..178、HP 行、按钮 202..223、下边距
+PREVIEW_TOP = 112  # 预览模式窗口上方多出来的那一条(画真的小花图 + 白气泡)
+PREVIEW_PET_SCALE = 0.5  # 预览里小花图的大小档(SpriteBank 的 pet_scale): 45x53 逻辑像素,上面留足地方飘伤害数字/MISS/血条
+TEXT_BOX = (16, 108, 288, 70)  # 叙述阶段的宽扁文本框(逻辑坐标);底边 = BOX_BOTTOM(178)
 ARENA_BOX = D.ARENA_BOX
-STATUS_Y = 214  # LV / HP 行的文字基线(逻辑)
+STATUS_Y = 196  # LV / HP 行的文字基线(逻辑)
 BTN_PHYS_X = (32, 187, 342, 497)  # 四个按钮左上角(物理像素)
-BTN_PHYS_Y = 440
+BTN_PHYS_Y = 404
 BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
@@ -92,7 +97,9 @@ CURSOR_FLICKER_S = 0.08
 SLASH_FRAME_S = 0.07  # 刀光每帧
 GO_IMG_H = 120  # gameover.png 的高(逻辑像素;图是 640x240 物理,1x 画)
 GO_ROW_H = 18
-FLOWEY_BOX = (16, 248, 50, 46)  # 预览用的小花占位框(逻辑)
+FLOWEY_BOX = (24, 58, 45, 53)  # 预览用的小花图在窗口里的位置(窗口逻辑坐标;底边 y=111 = 地面)
+BUBBLE_PREVIEW_X = 92  # 预览里白气泡主体的左边和宽(尖角在它左边)
+BUBBLE_PREVIEW_W = 212
 NUMBER_RISE_S = 0.9
 FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
     "slash": 0.45, "hp_drop": 0.6, "reload": 0.5, "miss": 0.9, "dodge": BURROW_TOTAL_S, "shatter": 1.3, "heal": 0.5,  # dodge = 整个钻土/出土动画,fight_dodge 在他钻出来以后才说
@@ -116,6 +123,9 @@ def say_seconds(text):
     return len(text) * SAY_MS_PER_CHAR + SAY_BASE_S
 
 
+_PREVIEW_SPRITES = {}  # 预览窗口用的小花图(SpriteBank),所有窗口共用
+
+
 class LevelWindow(QWidget):
     closed = pyqtSignal()
     said_line = pyqtSignal(str, object, str)  # attached 模式:小花要说的一段 (文字, 表情(或表情列表), 台词池名)
@@ -129,6 +139,8 @@ class LevelWindow(QWidget):
                  ui_select=None, state=None, counters=None, progress=None, entry="level"):
         self._pin = always_on_top
         self._attached = bool(attached)
+        self._oy = 0 if self._attached else PREVIEW_TOP  # 预览模式窗口上方多出来的高度(逻辑像素)
+        self._draw_oy = 0.0  # 此刻画图用的竖直偏移(render_frame 里按画面设,_text / _phys_image 读它)
         self._sfx_play = sfx_play
         self._sfx_stop = sfx_stop
         self._ui_move = ui_move
@@ -218,7 +230,10 @@ class LevelWindow(QWidget):
         self._last_wave = None  # 上一波结束时的 wave_end 数据(测试/预览看)
 
         self._apply_size(self._screen_dpr())
-        self._frame = QImage(W * SCALE, H * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+        self._frame = QImage(W * SCALE, (LH + self._oy) * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+        if not self._attached:  # 预览: 发射点 = 预览里小花图的头(夹到打得到框的范围)
+            fx0, fy0, fw, fh = FLOWEY_BOX
+            self._speaker_origin = BattleWindow.clamp_speaker_origin(fx0 + fw / 2.0, fy0 + fh * 0.3 - self._oy, arena=ARENA_BOX)
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -252,7 +267,7 @@ class LevelWindow(QWidget):
 
     def _apply_size(self, dpr):
         dpr = dpr if dpr and dpr > 0 else 1.0
-        self.setFixedSize(int(round(W * SCALE / dpr)), int(round(H * SCALE / dpr)))
+        self.setFixedSize(int(round(W * SCALE / dpr)), int(round((LH + self._oy) * SCALE / dpr)))
 
     def center_on_screen(self):
         screen = QGuiApplication.primaryScreen()
@@ -768,8 +783,12 @@ class LevelWindow(QWidget):
         return []
 
     def _canvas_h(self):
-        """画布的逻辑高度。"""
-        return H
+        """画布(整个窗口)的逻辑高度。"""
+        return LH + self._oy
+
+    def _view_oy(self):
+        """视图坐标到窗口坐标的竖直偏移: 预览模式上方多一条小花区域;game over 画面整个窗口黑底,用窗口坐标。"""
+        return 0 if self._gameover_view() else self._oy
 
     def _gameover_view(self):
         """死了之后的 game over 画面(含教学关圈里死了): 整个窗口黑底,不画框/HP 行/按钮。"""
@@ -902,11 +921,11 @@ class LevelWindow(QWidget):
     def _morph_for_wave(self, plan):
         self.mode = MODE_MORPH
         self._show_flowey_hp = False
-        self.morph_to(ARENA_BOX, lambda: self._begin_wave(plan))
+        self.morph_to(plan.arena_box, lambda: self._begin_wave(plan))  # 框从文本框变形成这一波的形状(底边固定、往上长)
 
     def _begin_wave(self, plan):
         speaker = rules.Speaker(self._speaker_origin)
-        self._battle = lr.make_battle(plan, self._script_rng, arena_box=ARENA_BOX, speakers=[speaker], god=self._god)
+        self._battle = lr.make_battle(plan, self._script_rng, speakers=[speaker], god=self._god)
         self._battle.start()
         self._keys.clear()
         self._hit_cd = 0.0
@@ -928,7 +947,8 @@ class LevelWindow(QWidget):
 
     def screen_to_logic(self, gx, gy):
         """屏幕坐标 -> 画布的逻辑坐标(320x300)。"""
-        return (gx - self.x()) * W / float(max(1, self.width())), (gy - self.y()) * H / float(max(1, self.height()))
+        return ((gx - self.x()) * W / float(max(1, self.width())),
+                (gy - self.y()) * (LH + self._oy) / float(max(1, self.height())) - self._oy)
 
     def set_speaker_from_screen(self, gx, gy):
         """用小花在屏幕上的位置设发射点(窗口必须已经摆好位置)。先换算、再夹到打得到弹幕框的范围(沿"框中心 -> 发射点"
@@ -1224,14 +1244,15 @@ class LevelWindow(QWidget):
 
     # ------------------------------------------------------------ 输入
     def _to_logic(self, pos):
-        return pos.x() * W / float(max(1, self.width())), pos.y() * H / float(max(1, self.height()))
+        return (pos.x() * W / float(max(1, self.width())),
+                pos.y() * (LH + self._oy) / float(max(1, self.height())) - self._view_oy())
 
     def _button_rect(self, i):
         """按钮的逻辑矩形(物理 / SCALE)。"""
         return QRectF(BTN_PHYS_X[i] / float(SCALE), BTN_PHYS_Y / float(SCALE), BTN_W / float(SCALE), BTN_H / float(SCALE))
 
     def _close_rect(self):
-        return QRectF(296, 2, 22, 22)
+        return QRectF(296, 2 - self._view_oy(), 22, 22)  # 视图坐标(×画在窗口右上角)
 
     def keyPressEvent(self, event):
         if event.isAutoRepeat():
@@ -1387,7 +1408,7 @@ class LevelWindow(QWidget):
     def _text(self, p, s, x, y, size=FS, color=WHITE, align="left", alpha=1.0):
         font, fm = self._font(size)
         px = int(round(x * SCALE))
-        py = int(round(y * SCALE))
+        py = int(round((y + self._draw_oy) * SCALE))
         if align == "center":
             px -= fm.horizontalAdvance(s) // 2
         elif align == "right":
@@ -1419,7 +1440,7 @@ class LevelWindow(QWidget):
         """按物理像素 1x 画位图(不受 p.scale 影响)。"""
         p.save()
         p.resetTransform()
-        p.drawImage(QPoint(int(x), int(y)), img)
+        p.drawImage(QPoint(int(x), int(y + self._draw_oy * SCALE)), img)
         p.restore()
 
     def render_frame(self):
@@ -1430,12 +1451,16 @@ class LevelWindow(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         p.scale(SCALE, SCALE)
+        self._draw_oy = 0.0
         if self._gameover_view():
             self._draw_gameover(p)
             self._draw_overlay(p)
             self._draw_close(p)
             p.end()
             return img
+        voy = self._view_oy()
+        self._draw_oy = float(voy)
+        p.translate(0, voy)
         fighting = self._in_fight_view()
         if fighting:
             self._draw_status(p)
@@ -1448,8 +1473,10 @@ class LevelWindow(QWidget):
         self._draw_box_content(p, bx, by, bw, bh)
         if fighting and self._tut is None:
             self._draw_buttons(p)
-        if fighting and not self._attached:
-            self._draw_flowey_placeholder(p)
+        p.translate(0, -voy)
+        self._draw_oy = 0.0
+        if not self._attached:
+            self._draw_flowey_preview(p)
         self._draw_overlay(p)
         self._draw_close(p)
         p.end()
@@ -1623,24 +1650,51 @@ class LevelWindow(QWidget):
             dy = vy * t + 0.5 * 600.0 * t * t
             self._phys_image(p, s, int(x0 + dx), int(y0 + dy))
 
-    def _draw_flowey_placeholder(self, p):
-        """预览:窗口下方的小花占位框 + 气泡(桌面上的真小花第 3 轮才接)。"""
-        color = QColor("#6a6a6a")
-        x0, y0, w, h = 16, 248, 50, 46
-        for x in range(x0, x0 + w, 6):
-            seg = min(3, x0 + w - x)
-            p.fillRect(x, y0, seg, 1, color)
-            p.fillRect(x, y0 + h - 1, seg, 1, color)
-        for y in range(y0, y0 + h, 6):
-            seg = min(3, y0 + h - y)
-            p.fillRect(x0, y, 1, seg, color)
-            p.fillRect(x0 + w - 1, y, 1, seg, color)
-        self._text(p, "小花", x0 + w / 2.0, y0 + 26, FS, MUTED, "center")
+    @staticmethod
+    def _preview_sprites():
+        """预览用的小花图(compositor.SpriteBank,第一次用到才加载,所有窗口共用一份)。"""
+        s = _PREVIEW_SPRITES.get("s")
+        if s is None:
+            from compositor import SpriteBank
+
+            s = SpriteBank(PREVIEW_PET_SCALE)
+            _PREVIEW_SPRITES["s"] = s
+        return s
+
+    def _flowey_dx(self):
+        """预览里小花图被打时的抖动偏移(逻辑像素)。"""
+        pfx = self._pfx
+        if pfx["shake"] > 0:
+            return int(round(4 * math.sin(pfx["shake"] * 60) * min(1.0, pfx["shake"] / 0.5)))
+        return 0
+
+    def _flowey_burrow_index(self):
+        """预览里钻土进行到哪一帧(appear_neutral 的帧序号);没在钻 None。和桌面小花同一个节奏(pet_fx.burrow_frame_index)。"""
+        b = self._pfx["burrow"]
+        return None if b is None else burrow_frame_index(b["t"], len(self._preview_sprites().appear_neutral_frames))
+
+    def _draw_flowey_preview(self, p):
+        """预览(没有真小花): 窗口上方那一条画真的小花图(assets/faces 的表情)+ 白气泡 + 挨刀时的演出。"""
+        x0, y0, w, h = FLOWEY_BOX
+        sprites = self._preview_sprites()
+        pfx = self._pfx
+        dx = self._flowey_dx()
+        idx = self._flowey_burrow_index()
+        face = self._flowey_face if isinstance(self._flowey_face, str) else "neutral"
+        pm = sprites.appear_neutral_frames[idx] if idx is not None else sprites.get_face(face, 0)
+        if pfx["flash"] > 0 and int(pfx["flash"] * 40) % 2 == 0:
+            pm = whitened(pm)
+        p.save()
+        p.setClipRect(QRect(0, 0, W, y0 + h))  # 地面以下遮住(图的底边 = 地面)
+        p.resetTransform()
+        p.drawPixmap(int((x0 + dx) * SCALE), int(y0 * SCALE), pm)
+        p.restore()
         self._draw_flowey_fx(p, x0, y0, w, h)
         if self._bubble is not None:
-            bx, by, bw = 86, 248, 216
+            bx, bw = BUBBLE_PREVIEW_X, BUBBLE_PREVIEW_W
             lines = self._wrap(self._bubble[0], bw - 24)[:3]
             bh = 20 + len(lines) * 14
+            by = int(y0 + h * 0.3 - bh / 2.0)  # 尖角正对小花的头
             p.save()
             p.resetTransform()  # 原版式白气泡(白底黑边、侧面正中一个指向小花的尖角),和桌面上的 LevelBubble 同一个画法
             paint_bubble(p, QRectF(bx * SCALE, by * SCALE, bw * SCALE, bh * SCALE).adjusted(1, 1, -1, -1), "left", 2.0)
@@ -1648,37 +1702,9 @@ class LevelWindow(QWidget):
             for i, line in enumerate(lines):
                 self._text(p, line, bx + 12, by + 19 + i * 14, FS, "#000000")
 
-    def _flowey_offset(self):
-        """占位框当前的偏移:抖动 dx、钻土 dy(逻辑像素)。"""
-        pfx = self._pfx
-        dx = 0
-        if pfx["shake"] > 0:
-            dx = int(round(4 * math.sin(pfx["shake"] * 60) * min(1.0, pfx["shake"] / 0.5)))
-        dy = 0
-        b = pfx["burrow"]
-        if b is not None:
-            down = 9 * BURROW_FRAME_S  # 和桌面小花一样: 钻下去 9 帧 -> 停在土里 -> 钻出来 9 帧
-            t = b["t"]
-            if t < down:
-                k = t / down
-            elif t < down + BURROW_HOLD_S:
-                k = 1.0
-            else:
-                k = max(0.0, 1.0 - (t - down - BURROW_HOLD_S) / down)
-            dy = int(round(FLOWEY_BOX[3] * k))
-        return dx, dy
-
     def _draw_flowey_fx(self, p, x0, y0, w, h):
         pfx = self._pfx
-        dx, dy = self._flowey_offset()
-        if dx or dy or pfx["flash"] > 0 or self._flowey_face != "neutral":
-            p.save()
-            p.setClipRect(QRect(0, 0, W, y0 + h))  # 地面以下遮住(占位框底边 = 地面)
-            p.fillRect(x0 + dx + 1, y0 + dy + 1, w - 2, h - 2, QColor(40, 40, 40))
-            if pfx["flash"] > 0 and int(pfx["flash"] * 40) % 2 == 0:
-                p.fillRect(x0 + dx + 1, y0 + dy + 1, w - 2, h - 2, QColor(WHITE))
-            self._text(p, "小花" if self._flowey_face == "neutral" else self._flowey_face, x0 + dx + w / 2.0, y0 + dy + 26, FS, WHITE, "center")
-            p.restore()
+        dx = self._flowey_dx()
         if self._show_flowey_hp:
             p.fillRect(x0, y0 - 7, w, 4, QColor(HP_LOST))
             fill = int(round(w * max(0.0, pfx["hp"]) / D.FLOWEY_HP))
@@ -1699,7 +1725,7 @@ class LevelWindow(QWidget):
     def _draw_overlay(self, p):
         if not self._paused:
             return
-        p.fillRect(0, 0, W, H, QColor(0, 0, 0, 205))
+        p.fillRect(0, 0, W, self._canvas_h(), QColor(0, 0, 0, 205))
         self._text(p, "暂停中", 160, 120, FS_BIG, WHITE, "center")
         msg = "点一下窗口继续" if self._paused_by_focus else "P 或 Esc 继续"
         self._text(p, msg, 160, 146, FS, MUTED, "center")

@@ -86,7 +86,7 @@ def key(win, k):
 
 
 def mouse(win, kind, lx, ly):
-    pos = QPointF(lx * win.width() / 320.0, ly * win.height() / 300.0)
+    pos = QPointF(lx * win.width() / 320.0, (ly + win._view_oy()) * win.height() / float(win._canvas_h()))
     if kind == "move":
         win.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, pos, Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
     else:
@@ -123,7 +123,8 @@ def press_button(win, i):
 
 
 def phys(img, x, y):
-    c = img.pixelColor(int(x), int(y))
+    """(x, y) 是视图坐标(物理像素,不含预览窗口上方那条小花区域):预览窗口的画面比视图高出 img.height() - LH*2。"""
+    c = img.pixelColor(int(x), int(y) + img.height() - lw.LH * 2)
     return (c.red(), c.green(), c.blue())
 
 
@@ -260,7 +261,8 @@ adv(win, 0.3)
 img_a = win.render_frame().copy()
 adv(win, 0.3)
 img_b = win.render_frame().copy()
-rect_diff = sum(1 for yy in range(lw.BTN_PHYS_Y, lw.BTN_PHYS_Y + 42, 2) for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110, 2) if img_a.pixel(xx, yy) != img_b.pixel(xx, yy))
+_o1 = img_a.height() - lw.LH * 2
+rect_diff = sum(1 for yy in range(lw.BTN_PHYS_Y + _o1, lw.BTN_PHYS_Y + _o1 + 42, 2) for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110, 2) if img_a.pixel(xx, yy) != img_b.pixel(xx, yy))
 check("碎片在动(两帧不一样)", rect_diff > 20)
 check("碎裂时放 heart_shatter 音效", "heart_shatter" in sfx)
 run_until(win, lambda: win._shatter is None)
@@ -284,7 +286,8 @@ win.advance(DT)
 a_ = win.render_frame().copy()
 win.ls.mercy_look = "normal"
 b_ = win.render_frame().copy()
-check("第二阶段 mercy_look=broken 时按钮外观换了", sum(1 for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110) if a_.pixel(xx, lw.BTN_PHYS_Y + 20) != b_.pixel(xx, lw.BTN_PHYS_Y + 20)) > 5)
+_o2 = a_.height() - lw.LH * 2
+check("第二阶段 mercy_look=broken 时按钮外观换了", sum(1 for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110) if a_.pixel(xx, lw.BTN_PHYS_Y + 20 + _o2) != b_.pixel(xx, lw.BTN_PHYS_Y + 20 + _o2)) > 5)
 win.close()
 
 # 第三阶段 MERCY = 通关
@@ -368,7 +371,7 @@ run_until(win, lambda: win.mode == lw.MODE_OVER)
 check("game over: gameover.wav、叙述框 gameover_narr、选项 再来一次/退出", "gameover" in sfx and narr_is(win, "* 你被打倒了") and win._rows() == [("再来一次", True), ("退出", True)])
 check("game over 之后发 over 事件", events[-1][0] == "over")
 adv(win, 2.0)
-check("game over: 框回到文本框(16,126,288,70)", [round(v) for v in win.arena_rect] == [16, 126, 288, 70])
+check("game over: 框回到文本框(16,108,288,70)", [round(v) for v in win.arena_rect] == [16, 108, 288, 70])
 check("game over 画面不画颗粒/红心(战斗已清掉)", win._battle is None and win._dying is None)
 key(win, Qt.Key.Key_Z)
 check("再来一次: 停掉 game over 音乐、发 retry 事件", stops == [1] and events[-1][0] == "retry" and events[-1][1]["deaths_run"] == 1)

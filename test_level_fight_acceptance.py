@@ -80,7 +80,7 @@ def key_up(win, k):
 
 
 def mouse(win, kind, lx, ly):
-    pos = QPointF(lx * win.width() / 320.0, ly * win.height() / 300.0)
+    pos = QPointF(lx * win.width() / 320.0, (ly + win._view_oy()) * win.height() / float(win._canvas_h()))
     if kind == "move":
         win.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, pos, Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
     else:
@@ -128,7 +128,8 @@ def to_wave(**kw):
 
 
 def phys(img, x, y):
-    c = img.pixelColor(int(x), int(y))
+    """(x, y) 是视图坐标(物理像素,不含预览窗口上方那条小花区域):预览窗口的画面比视图高出 img.height() - LH*2。"""
+    c = img.pixelColor(int(x), int(y) + img.height() - lw.LH * 2)
     return (c.red(), c.green(), c.blue())
 
 
@@ -148,7 +149,7 @@ adv(win, 0.3)
 check("光标 1.2 秒走完整条: 0.3 秒走 1/4", abs(win._bar["t"] - 0.3) < 1e-6 and abs(lr.cursor_x(win._bar["t"], lw.BAR_W) - lw.BAR_W / 4) < 1e-6)
 img = win.render_frame()
 ox = lw.TEXT_BOX[0] * 2 + (lw.TEXT_BOX[2] * 2 - 562) // 2
-oy = lw.TEXT_BOX[1] * 2 + (lw.TEXT_BOX[3] * 2 - 128) // 2
+oy = lw.TEXT_BOX[1] * 2 + (lw.TEXT_BOX[3] * 2 - 128) // 2 + (img.height() - lw.LH * 2)  # 加上预览窗口上方那一条
 t_img = ASSETS.target
 same = sum(1 for dx in range(0, 562, 31) for dy in range(0, 128, 9) if (img.pixel(ox + dx, oy + dy) & 0xFFFFFF) == (t_img.pixel(dx, dy) & 0xFFFFFF))
 check("攻击条画在文本框正中(物理 1x):采样点和 target.png 一致(光标那一列除外)", same > 0.9 * (len(range(0, 562, 31)) * len(range(0, 128, 9))), str(same))
@@ -221,7 +222,7 @@ run_until(win, lambda: win._bubble is not None and win._bubble[0] == "哈哈你�
 check("没按准: miss.png + fight_miss_self(气泡)", [n for n, a in fx_] == ["miss"] and win._pfx["miss"] > 0 and not win.ls.just_loaded)
 check("MISS 没有刀光/伤害音效", not [s for s in sfx_ if s in ("slash", "damage")], str(sfx_))
 img = win.render_frame()
-check("MISS 图画在小花占位框上方(物理 1x,miss.png 的橙色/白色像素出现)", any(phys(img, x, y) != (0, 0, 0) for x in range(30, 130, 3) for y in range(440, 480, 3)))
+check("MISS 图画在预览里的小花图上方(物理 1x,miss.png 的像素出现)", any(img.pixelColor(x, y).red() > 0 for x in range(30, 130, 3) for y in range(4, lw.FLOWEY_BOX[1] * 2 - 4, 3)))
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
 check("没读档: 下一波时长是第一阶段的 5 秒", abs(win._plan.duration - 5.0) < 1e-9 and not win._plan.loaded)
 win.close()
@@ -239,12 +240,13 @@ adv(win, 0.6)
 key(win, Qt.Key.Key_Z)
 run_until(win, lambda: win._pfx["burrow"] is not None)
 check("第二阶段 FIGHT: 钻土(dodge)演出", fx_ == ["dodge"], str(fx_))
-dys = []
+idxs = []
 for _ in range(200):  # 整个动画 2.65 秒
     win.advance(DT)
-    dys.append(win._flowey_offset()[1])
-check("钻土: 占位框先往下钻(dy 增大到整个框高,被地面遮住)、在土里停一会儿、再钻出来(回到 0),整个动画 2.65 秒",
-      max(dys) == lw.FLOWEY_BOX[3] and dys[-1] == 0 and abs(lw.FX_WAIT["dodge"] - 2.65) < 1e-9, str((max(dys), dys[-1])))
+    idxs.append(win._flowey_burrow_index())
+seq = [k for k in idxs if k is not None]
+check("钻土: 预览里的小花图用真的钻土帧(倒放 8 -> 0、停在土里帧 0、正放 0 -> 8),演完恢复,整个动画 2.65 秒",
+      seq[0] == 8 and 0 in seq and seq[-1] == 8 and idxs[-1] is None and min(seq) == 0 and abs(lw.FX_WAIT["dodge"] - 2.65) < 1e-9, str(seq[::15]))
 check("第二阶段 FIGHT 动摇 -1(3 -> 2)", win.ls.sway == 2)
 win.close()
 
@@ -255,17 +257,25 @@ win._do_fx("shake", ())
 dxs = []
 for _ in range(40):
     win.advance(DT)
-    dxs.append(win._flowey_offset()[0])
+    dxs.append(win._flowey_dx())
 check("抖动: 左右摆动、幅度 <= 4、之后停下", max(dxs) > 0 and min(dxs) < 0 and max(abs(d) for d in dxs) <= 4 and dxs[-1] == 0, str(dxs[:12]))
 win._do_fx("flash", ())
 win.advance(0.01)
 img = win.render_frame()
-white_seen = False
+_fx0, _fy0, _fw, _fh = lw.FLOWEY_BOX
+
+
+def _white_count(im):
+    return sum(1 for x in range(_fx0 * 2, (_fx0 + _fw) * 2, 2) for y in range(_fy0 * 2, (_fy0 + _fh) * 2, 2) if im.pixelColor(x, y).red() == 255 and im.pixelColor(x, y).green() == 255
+               and im.pixelColor(x, y).blue() == 255)
+
+
+base_white = _white_count(img)
+max_white = 0
 for _ in range(10):
     win.advance(0.01)
-    im = win.render_frame()
-    white_seen = white_seen or phys(im, 20 * 2, 255 * 2) == (255, 255, 255)
-check("闪白: 占位框短暂变白", white_seen)
+    max_white = max(max_white, _white_count(win.render_frame()))
+check("闪白: 预览里的小花图短暂变成白色剪影(白色像素明显变多)", max_white > base_white * 1.5 + 20, "%d -> %d" % (base_white, max_white))
 win.close()
 
 # 飘伤害数字
@@ -310,7 +320,7 @@ check("第 4 刀出手前说 fight_warn(前 3 刀不说)", said == [False, False
 win = to_wave()
 b = win._battle
 check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 5.0 and b.director.duration == 5.0)
-check("放弹幕: 框是弹幕框(62,24,196,172)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (62.0, 24.0, 196.0, 172.0) and b.endless is False
+check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 大框 62,6,196,172)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (62.0, 6.0, 196.0, 172.0) and b.endless is False
       and b.hp == win.ls.hp == 20 and b.max_hp == 20 and b.diff["dmg"] == 3)
 check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85) < 1e-9)
 check("放弹幕: 鼠标指针隐藏", win.cursor().shape() == Qt.CursorShape.BlankCursor)
@@ -323,7 +333,7 @@ check("wave_end 带结算数据: 完美回合(没被打中)", win._last_wave["pe
 check("完美回合: 连续完美数 +1", win.ls.perfect_streak == 1)
 check("回到玩家回合: 光标恢复", win.cursor().shape() != Qt.CursorShape.BlankCursor)
 adv(win, 2.0)
-check("框变回文本框(16,126,288,70)", [round(v) for v in win.arena_rect] == [16, 126, 288, 70], str(win.arena_rect))
+check("框变回文本框(16,108,288,70)", [round(v) for v in win.arena_rect] == [16, 108, 288, 70], str(win.arena_rect))
 win.close()
 
 # 被打中: HP、音效、结算

@@ -31,7 +31,7 @@ def inside(pt, box):
 
 # ================================================================ 发射点
 ox, oy = D.SPEAKER_ORIGIN
-check("SPEAKER_ORIGIN = (160, 8),在弹幕框顶上方", D.SPEAKER_ORIGIN == (160, 8) and oy < D.ARENA_BOX[1])
+check("SPEAKER_ORIGIN = (160, -14),在弹幕框顶上方(窗口外面,小花那边)", D.SPEAKER_ORIGIN == (160, -14) and oy < D.ARENA_BOX[1])
 bad = []
 for level in (1, 2, 3):
     for phase in (1, 2, 3):

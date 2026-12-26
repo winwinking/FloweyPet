@@ -232,6 +232,7 @@ class PetWindow(QWidget):
         self._battle_win = None  # the 战斗 window (battle_window.BattleWindow); only ever one
         self._battle_lines = None  # battle_lines.BattleLines, loaded on the first line spoken
         self._level_lines = None  # level_lines.LevelLines, loaded on first use (关卡台词 dialogues_levels.json)
+        self._level_saved_pos = None  # 打开关卡模式时为了给窗口腾地方把小花挪走了,这里记着原来的位置(关窗后挪回去)
         self._level_silent_close = False
         self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
@@ -1732,6 +1733,9 @@ class PetWindow(QWidget):
         win = getattr(self, "_battle_win", None)
         if win is None:
             return
+        if isinstance(win, LevelWindow):
+            self._position_level_window()  # 关卡模式不是摆在小花旁边,是贴在小花脚下
+            return
         margin = self.config.get("bubble_screen_margin", 8)
         gap = GAP_ABOVE_PET
         pet_rect = QRect(self.x(), self.y(), self.width(), self.height())
@@ -1814,6 +1818,41 @@ class PetWindow(QWidget):
             self.stats.record_activity()
         win.open_and_focus()
 
+    def _position_level_window(self):
+        """关卡窗口贴在小花正下方(窗口上沿贴着小花的脚、水平居中对齐小花),看起来就是小花站在框上面。
+        小花离屏幕底边或侧边太近、放不下窗口时,先把小花挪到放得下的地方(原来的位置记在 _level_saved_pos,关窗后挪回去);
+        屏幕实在太小(小花 + 窗口一起放不进去)就尽量放,窗口夹在屏内、可能盖住小花脚。发射点 = 小花头部的屏幕位置换算。"""
+        from undertale_ui import screen_available_rect
+
+        win = getattr(self, "_battle_win", None)
+        if not isinstance(win, LevelWindow):
+            return
+        margin = self.config.get("bubble_screen_margin", 8)
+        pw, ph = self.width(), self.height()
+        ww, wh = win.width(), win.height()
+        screen = screen_available_rect(self.x(), self.y(), pw, ph)
+        inner = screen.adjusted(margin, margin, -margin, -margin)
+        cx = self.x() + pw // 2
+        lo, hi = inner.left() + ww // 2, inner.right() + 1 - ww // 2
+        cx = (inner.center().x() if lo > hi else max(lo, min(cx, hi)))
+        px = cx - pw // 2
+        py = min(self.y(), inner.bottom() + 1 - wh - ph)
+        py = max(py, inner.top())
+        if (px, py) != (self.x(), self.y()):
+            if self._level_saved_pos is None:
+                self._level_saved_pos = (self.x(), self.y())
+            self.move(px, py)
+        wx = px + pw // 2 - ww // 2
+        wy = py + ph
+        if wy + wh > inner.bottom() + 1:  # 放不下: 夹在屏内(会盖住小花的脚)
+            wy = max(inner.top(), inner.bottom() + 1 - wh)
+        wx = max(inner.left(), min(wx, inner.right() + 1 - ww)) if ww <= inner.width() else wx
+        win.move(wx, wy)
+        win.set_speaker_from_screen(px + pw / 2.0, py + ph * BATTLE_SPEAKER_Y_FRACTION)
+        self._position_dialogue_box()
+        if self.level_bubble.isVisible():
+            self._position_level_bubble()
+
     def _on_level_said_line(self, text, face, pool):
         """关卡窗口要小花说一段话(attached 模式)。一般的话排队(PRI_CHAT),说完回调 say_finished();
         弹幕中途被打中的 hit 不等说完:小花正忙就丢,不忙就马上说(PRI_CLICK)。"""
@@ -1871,6 +1910,14 @@ class PetWindow(QWidget):
     def _on_battle_closed(self):
         win = self._battle_win
         self._battle_win = None
+        fx = getattr(self, "_fx", None)
+        if isinstance(fx, PetFx):
+            fx.reset()  # 先收演出(抖到一半的话它会把小花归位到抖之前的位置),再挪回原位
+        saved = getattr(self, "_level_saved_pos", None)
+        if isinstance(saved, tuple):  # 打开关卡模式时把小花挪开过: 挪回原位
+            self._level_saved_pos = None
+            self.move(*saved)
+            self._position_dialogue_box()
         if isinstance(win, LevelWindow):
             self.level_bubble.stop_immediately()  # 关窗时气泡还在说的话收掉(小花表情回到待机)
             if self.state == State.TALKING and not self._dragging and not self.dialogue_box.isVisible():
@@ -1880,9 +1927,6 @@ class PetWindow(QWidget):
         if win is not None:
             QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
         self.audio.release_battle_sounds()  # the window's closeEvent already cut any music off
-        fx = getattr(self, "_fx", None)
-        if isinstance(fx, PetFx):
-            fx.reset()
         self._reschedule_afk_timers()
         self.stats.record_activity()
 

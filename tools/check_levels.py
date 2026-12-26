@@ -50,11 +50,11 @@ def make_wave(level, phase, round_no, k, seed, extra=None):
 
 
 # ------------------------------------------------------------------ (a) 静态几何
-def static_report(plan, box=D.ARENA_BOX):
+def static_report(plan, box=None):
     """按这一波用到的花样,算几个不依赖红心位置的最小净空。返回 {指标名: (数值, 下限)}。"""
     m = {}
     kinds = set(c[1] for c in plan.cues)
-    bx, by, bw, bh = box
+    bx, by, bw, bh = box if box is not None else plan.arena_box  # 这一波的框形状(level_data.wave_box)
     hit_r = br.HIT_RADIUS_BASE + br.HIT_RADIUS_PER_SIZE
     if "wall" in kinds:
         # 一排间隔 12 的颗粒,缺 3 颗:两侧最近的颗粒中心相距 4*12=48,红心中心要离它们各 hit_r

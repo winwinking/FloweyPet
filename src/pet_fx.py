@@ -35,6 +35,19 @@ NUMBER_FONT_PX = 30  # 100% 大小时的字号,按小花大小缩放
 NUMBER_MIN_FONT_PX = 16
 
 
+def burrow_frame_index(t, n):
+    """钻土进行到第 t 秒(n 个帧)时该画 appear_neutral 的哪一帧:倒放钻下去 -> 停在土里(帧 0)-> 正放钻出来;
+    t 超过总长返回 None。PetFx 和关卡预览窗口共用。"""
+    down = n * BURROW_FRAME_S
+    if t < 0 or t >= 2 * down + BURROW_HOLD_S:
+        return None
+    if t < down:
+        return n - 1 - min(n - 1, int(t / BURROW_FRAME_S))
+    if t < down + BURROW_HOLD_S:
+        return 0
+    return min(n - 1, int((t - down - BURROW_HOLD_S) / BURROW_FRAME_S))
+
+
 def whitened(pm):
     """同样轮廓的纯白剪影。"""
     out = QPixmap(pm.size())
@@ -130,14 +143,8 @@ class PetFx(QObject):
         frames = self._burrow_frames()
         if not frames:
             return None
-        n = len(frames)
-        down = n * BURROW_FRAME_S
-        t = self._burrow
-        if t < down:
-            return frames[n - 1 - min(n - 1, int(t / BURROW_FRAME_S))]
-        if t < down + BURROW_HOLD_S:
-            return frames[0]
-        return frames[min(n - 1, int((t - down - BURROW_HOLD_S) / BURROW_FRAME_S))]
+        idx = burrow_frame_index(self._burrow, len(frames))
+        return frames[idx] if idx is not None else None
 
     @property
     def flashing(self):

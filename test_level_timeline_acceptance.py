@@ -72,7 +72,7 @@ def key(win, k):
 
 
 def click(win, rect):
-    pos = QPointF((rect.x() + 10) * win.width() / 320.0, (rect.y() + 5) * win.height() / 300.0)
+    pos = QPointF((rect.x() + 10) * win.width() / 320.0, (rect.y() + 5 + win._view_oy()) * win.height() / float(win._canvas_h()))
     b = Qt.MouseButton.LeftButton
     win.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, pos, b, b, Qt.KeyboardModifier.NoModifier))
 
@@ -112,8 +112,8 @@ check("教学做完、没有打到一半的关: 打开是时间线", win.mode ==
 check("一行一关,没解锁的置灰", win._rows() == [("第 1 关", True), ("第 2 关", False), ("第 3 关", False)], str(win._rows()))
 check("光是打开时间线不写盘、不开挑战", win.saves == [] and prog.run_level == 0)
 img = win.render_frame()
-check("时间线不画 LV/HP 行、按钮、小花占位框(文本框以下全黑)",
-      all(img.pixel(x, y) == 0xFF000000 for y in range(400, 600, 3) for x in range(0, 640, 3)))
+check("时间线不画 LV/HP 行、按钮(文本框以下全黑;预览窗口上方那一条是小花图,不看)",
+      all(img.pixel(x, y + win._oy * 2) == 0xFF000000 for y in range(lw.TEXT_BOX[1] * 2 + lw.TEXT_BOX[3] * 2 + 8, lw.LH * 2, 3) for x in range(0, 640, 3)))
 key(win, Qt.Key.Key_Down)
 check("↓ 不会停在置灰的行上", win._row_sel == 0)
 click(win, win._row_rects()[1])

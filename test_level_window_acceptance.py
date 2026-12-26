@@ -78,7 +78,7 @@ def key(win, k):
 
 
 def mouse(win, kind, lx, ly):
-    pos = QPointF(lx * win.width() / 320.0, ly * win.height() / 300.0)
+    pos = QPointF(lx * win.width() / 320.0, (ly + win._view_oy()) * win.height() / float(win._canvas_h()))
     if kind == "move":
         ev = QMouseEvent(QEvent.Type.MouseMove, pos, Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
         win.mouseMoveEvent(ev)
@@ -88,7 +88,8 @@ def mouse(win, kind, lx, ly):
 
 
 def phys(img, x, y):
-    c = img.pixelColor(int(x), int(y))
+    """(x, y) 是视图坐标(物理像素,不含预览窗口上方那条小花区域):预览窗口的画面比视图高出 img.height() - LH*2。"""
+    c = img.pixelColor(int(x), int(y) + img.height() - lw.LH * 2)
     return (c.red(), c.green(), c.blue())
 
 
@@ -152,18 +153,23 @@ check("窗口类型是 Tool(不是 Popup)、Frameless、置顶", win.windowType(
 check("StrongFocus、不带 WindowDoesNotAcceptFocus、关输入法、鼠标跟踪", win.focusPolicy() == Qt.FocusPolicy.StrongFocus
       and not (win.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus) and not win.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled) and win.hasMouseTracking())
 dpr = lw.LevelWindow._screen_dpr()
-check("scale 传 3 也锁定 2: 窗口尺寸 = 320x300 * 2 / dpr", win.scale_px == 2 and (win.width(), win.height()) == (int(round(640 / dpr)), int(round(600 / dpr))))
+check("scale 传 3 也锁定 2: 预览窗口尺寸 = 320 x (LH 236 + 上方小花区域 112) * 2 / dpr", win.scale_px == 2
+      and (win.width(), win.height()) == (int(round(640 / dpr)), int(round((lw.LH + lw.PREVIEW_TOP) * 2 / dpr))))
+_att = make(attached=True)
+check("附着在真小花上的窗口: 没有上方那块空地,尺寸 = 320 x LH 236 * 2 / dpr(从上到下只有 框区域 / HP 行 / 按钮)",
+      (_att.width(), _att.height()) == (int(round(640 / dpr)), int(round(lw.LH * 2 / dpr))))
+_att.close()
 img = win.render_frame()
-check("画面 QImage = 640x600 物理像素(UI 素材按物理 1x 画)", (img.width(), img.height()) == (640, 600))
+check("预览窗口画面 QImage = 640 x (236+112)*2 = 640x696 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 696))
 check("窗口是固定大小", win.minimumSize() == win.maximumSize())
 check("窗口模块不碰小花本体/音频/统计/配置", not any(m in sys.modules for m in ("pet_window", "audio", "stats", "config", "dialogue_manager")))
 nt = make(always_on_top=False)
 check("always_on_top=False 时不带置顶", not (nt.windowFlags() & Qt.WindowType.WindowStaysOnTopHint))
 nt.close()
-check("框的基准 = D.ARENA_BOX(62,24,196,172);文本框底边和弹幕框底边对齐", lw.ARENA_BOX == (62, 24, 196, 172) and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == 24 + 172)
+check("框的基准 = D.ARENA_BOX(62,6,196,172);文本框底边和弹幕框底边对齐(都在 178,底边固定、往上长)", lw.ARENA_BOX == (62, 6, 196, 172) and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == 6 + 172 == D.BOX_BOTTOM)
 check("文本框宽 288x70 逻辑 = 576x140 物理,放得下 562x128 的攻击条", lw.TEXT_BOX[2] * 2 >= 562 + 2 and lw.TEXT_BOX[3] * 2 >= 128 + 2)
 check("四个按钮在 640 物理宽里等距放得下(右端 < 640、间隔 > 0)", lw.BTN_PHYS_X[-1] + 110 < 640 and all(lw.BTN_PHYS_X[i + 1] - lw.BTN_PHYS_X[i] > 110 for i in range(3)))
-check("按钮不压 HP 行也不出画布(物理 y 440..482,HP 行基线物理 428)", lw.BTN_PHYS_Y + 42 <= 600 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y)
+check("按钮不压 HP 行也不出窗口(物理 y 404..446,HP 行基线物理 392,窗口高 472)", lw.BTN_PHYS_Y + 44 <= lw.LH * 2 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y and lw.STATUS_Y > D.BOX_BOTTOM)
 win.close()
 
 # ===================================================================== 3 开场脚本
@@ -292,14 +298,15 @@ check("选中的 FIGHT 按钮用 selected 图(黄色边框),和素材同一个�
 check("没选中的按钮边框是橙色", phys(img, bx(1) + 2, lw.BTN_PHYS_Y + 1) == ORANGE and phys(img, bx(3) + 2, lw.BTN_PHYS_Y + 1) == ORANGE)
 heart_img = BASSETS.heart
 heart_cols = {(heart_img.pixelColor(i, j).red(), heart_img.pixelColor(i, j).green()) for i in range(16) for j in range(16) if heart_img.pixelColor(i, j).alpha() > 0}
-seen = {(img.pixelColor(lw.BTN_PHYS_X[0] + 12 + i, lw.BTN_PHYS_Y + 13 + j).red(), img.pixelColor(lw.BTN_PHYS_X[0] + 12 + i, lw.BTN_PHYS_Y + 13 + j).green())
+_off = img.height() - lw.LH * 2
+seen = {(img.pixelColor(lw.BTN_PHYS_X[0] + 12 + i, lw.BTN_PHYS_Y + 13 + j + _off).red(), img.pixelColor(lw.BTN_PHYS_X[0] + 12 + i, lw.BTN_PHYS_Y + 13 + j + _off).green())
         for i in range(16) for j in range(16)}
 check("选中的按钮左边放红心(物理 16x16)", bool(heart_cols & seen) and (255, 0) in seen)
 win._sel = 3
 win.advance(DT)
 img2 = win.render_frame()
 check("选中换成 MERCY: 红心跟过去、FIGHT 变回橙色边框", phys(img2, bx(0) + 2, lw.BTN_PHYS_Y + 1) == ORANGE and (255, 0) in
-      {(img2.pixelColor(lw.BTN_PHYS_X[3] + 12 + i, lw.BTN_PHYS_Y + 13 + j).red(), img2.pixelColor(lw.BTN_PHYS_X[3] + 12 + i, lw.BTN_PHYS_Y + 13 + j).green()) for i in range(16) for j in range(16)})
+      {(img2.pixelColor(lw.BTN_PHYS_X[3] + 12 + i, lw.BTN_PHYS_Y + 13 + j + _off).red(), img2.pixelColor(lw.BTN_PHYS_X[3] + 12 + i, lw.BTN_PHYS_Y + 13 + j + _off).green()) for i in range(16) for j in range(16)})
 # 框
 l, t, w_, h_ = lw.TEXT_BOX
 check("文本框的白边(逻辑 3px 画在框外)", phys(img, (l - 2) * 2, (t + 30) * 2) == (255, 255, 255) and phys(img, (l + w_ + 1) * 2, (t + 30) * 2) == (255, 255, 255)
@@ -332,11 +339,11 @@ win.advance(DT)
 n0 = win.render_frame().copy()
 win.ls.mercy_look = "broken"
 n1 = win.render_frame().copy()
-diff = sum(1 for yy in range(lw.BTN_PHYS_Y, lw.BTN_PHYS_Y + 42) for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110) if n0.pixel(xx, yy) != n1.pixel(xx, yy))
+diff = sum(1 for yy in range(lw.BTN_PHYS_Y + _off, lw.BTN_PHYS_Y + _off + 42) for xx in range(lw.BTN_PHYS_X[3], lw.BTN_PHYS_X[3] + 110) if n0.pixel(xx, yy) != n1.pixel(xx, yy))
 check("mercy_look=broken: MERCY 按钮换成 broken 图(其它三个按钮不变)", diff > 100 and all(n0.pixel(xx, lw.BTN_PHYS_Y + 20) == n1.pixel(xx, lw.BTN_PHYS_Y + 20) for xx in range(lw.BTN_PHYS_X[0], lw.BTN_PHYS_X[0] + 110)), str(diff))
 win.ls.mercy_look = "normal"
 # act broken 中心对齐
-check("act_broken(112x44)按中心对齐不出画布", lw.BTN_PHYS_X[1] - 1 >= 0 and lw.BTN_PHYS_Y - 1 >= 0 and lw.BTN_PHYS_Y + 43 <= 600)
+check("act_broken(112x44)按中心对齐不出窗口", lw.BTN_PHYS_X[1] - 1 >= 0 and lw.BTN_PHYS_Y - 1 >= 0 and lw.BTN_PHYS_Y + 43 <= lw.LH * 2)
 win.close()
 
 # ===================================================================== 6 框变形
@@ -350,9 +357,9 @@ while win._morphing() and t0 < 3.0:
     win.advance(DT)
     t0 += DT
 r = win.arena_rect
-check("变形到弹幕框(62,24,196,172),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [62, 24, 196, 172] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
+check("变形到弹幕框(62,6,196,172),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [62, 6, 196, 172] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
 win.advance(DT)
-check("到位后吸附到精确值", win.arena_rect == (62.0, 24.0, 196.0, 172.0) and done == [1])
+check("到位后吸附到精确值", win.arena_rect == (62.0, 6.0, 196.0, 172.0) and done == [1])
 win.morph_to(lw.ARENA_BOX, lambda: done.append(2))
 win.advance(DT)
 check("已经在目标位置: 不再变形", not win._morphing())
@@ -402,9 +409,9 @@ closed = []
 win.closed.connect(lambda: closed.append(1))
 to_menu(win)
 win.advance(DT)
-mouse(win, "move", 307, 14)
+mouse(win, "move", 307, 14 - win._view_oy())  # × 画在窗口右上角(窗口坐标 307,14);mouse() 收的是视图坐标
 check("鼠标移到右上角 × 上: 高亮", win._hover_close)
-mouse(win, "press", 307, 14)
+mouse(win, "press", 307, 14 - win._view_oy())
 check("点右上角 ×: 退出", win._closing and closed == [1])
 
 # ===================================================================== 8 预览占位框 / attached
@@ -413,10 +420,21 @@ to_menu(win)
 win._bubble = ["哈哈哈", 3.0]
 win.advance(DT)
 img = win.render_frame()
-check("预览: 窗口下方有小花占位框(灰色虚线)", phys(img, 16 * 2, 248 * 2) == (106, 106, 106) or phys(img, 17 * 2, 248 * 2) == (106, 106, 106))
-check("预览: 气泡是原版式白气泡(圆角白底主体,黑边在黑底上看不出来,所以查白底)", phys(img, 290 * 2, 253 * 2) == (255, 255, 255) and phys(img, 90 * 2, 262 * 2) == (255, 255, 255))
-check("预览: 气泡左边正中伸出一个指向小花的尖角(尖角里是白色,同一高度往上 10 像素就是黑底)", phys(img, 80 * 2, 265 * 2) == (255, 255, 255) and phys(img, 80 * 2, 265 * 2 - 10) == (0, 0, 0))
-check("预览: 尖角只在正中一小块(主体左边最上面一行那里没有白色)", all(phys(img, x, 248 * 2 + 3) == (0, 0, 0) for x in range(140, 170)))
+def raw(img_, x, y):  # 窗口坐标(物理像素),不加预览偏移
+    c = img_.pixelColor(int(x), int(y))
+    return (c.red(), c.green(), c.blue())
+
+
+fx0, fy0, fw_, fh_ = lw.FLOWEY_BOX
+check("预览: 窗口上方那一条画着真的小花图(assets/faces 的表情;图的位置不是黑的)",
+      any(raw(img, (fx0 + 34) * 2 + dx, (fy0 + 50) * 2 + dy) != (0, 0, 0) for dx in range(-20, 21, 5) for dy in range(-20, 21, 5)))
+check("预览: 小花图在窗口上方那一条里(底边 = 地面 y=110,在按钮/框的区域上面)", fy0 + fh_ <= lw.PREVIEW_TOP and raw(img, 160, (lw.PREVIEW_TOP + 40) * 2) != (255, 255, 255))
+_head = fy0 + fh_ * 0.3  # 小花头部的高度(窗口坐标);气泡一行字: 高 34,尖角正对着头
+check("预览: 气泡是原版式白气泡(圆角白底主体,黑边在黑底上看不出来,所以查白底;在小花图右边)",
+      raw(img, (lw.BUBBLE_PREVIEW_X + 100) * 2, (_head - 14) * 2) == (255, 255, 255) and raw(img, (lw.BUBBLE_PREVIEW_X + lw.BUBBLE_PREVIEW_W - 20) * 2, (_head - 12) * 2) == (255, 255, 255))
+check("预览: 气泡左边正中伸出一个指向小花的尖角(尖角里是白色,同一高度往上 10 像素就是黑底)",
+      raw(img, (lw.BUBBLE_PREVIEW_X - 6) * 2, _head * 2) == (255, 255, 255) and raw(img, (lw.BUBBLE_PREVIEW_X - 6) * 2, _head * 2 - 10) == (0, 0, 0))
+check("预览: 尖角只在正中一小块(主体左边最上一行的左外侧没有白色)", all(raw(img, x, int(_head - 17) * 2 + 2) == (0, 0, 0) for x in range((lw.BUBBLE_PREVIEW_X - 12) * 2, lw.BUBBLE_PREVIEW_X * 2 - 4)))
 win.close()
 att = make(attached=True)
 said = []

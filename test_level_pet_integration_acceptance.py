@@ -62,7 +62,7 @@ class _Audio:
 
 
 METHODS = (
-    "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
+    "_position_level_window", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -93,6 +93,7 @@ def make_pet(x=310, y=200, w=BASE_W, h=BASE_H, progress=None):
     pet._battle_win = None
     pet._level_lines = None
     pet._level_silent_close = False
+    pet._level_saved_pos = None
     pet._pomodoro_active = False
     pet._current_category = None
     pet.state = "idle"
@@ -215,7 +216,7 @@ for label, setup in (("退出中", lambda p: setattr(p, "_pending_quit", True)),
     check(f"{label}点'时间线'不开窗口", p2._battle_win is None and p2.is_battling() is False)
 
 # ===================================================================== 2 战斗中小花安静(照搬)
-pet = make_pet()
+pet = make_pet(310, 40)  # 窗口贴在小花脚下: 离屏测试屏幕 800x800 里,小花在 y=40 才放得下 212 + 472 的窗口(不用挪小花)
 open_level(pet)
 pet._on_idle_chat_tick()
 check("关卡中随机闲聊不触发", not pet.dm.trigger_idle_random.called)
@@ -293,43 +294,71 @@ w2 = open_level(pet2)
 check("置顶关着时开的关卡窗口不带置顶标志", not (w2.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) and w2.is_pinned() is False)
 close_win(pet2)
 
-# ===================================================================== 5 摆位 / 发射点
+# ===================================================================== 5 摆位(贴在小花脚下) / 发射点
 import undertale_ui  # noqa: E402
 
-BIG = QRect(0, 0, 1920, 1040)  # 离屏测试屏幕只有 800x800,放不下 640x600 的窗口 + 小花;摆位按真实 1920x1040 的屏幕验
+BIG = QRect(0, 0, 1920, 1040)  # 离屏测试屏幕只有 800x800;摆位按真实 1920x1040 的屏幕验
 _orig_screen = undertale_ui.screen_available_rect
 undertale_ui.screen_available_rect = lambda *a, **k: BIG
-screen_of = lambda pet: BIG  # noqa: E731
-bad_pet, bad_bubble = [], []
-for pet_x, pet_y in ((0, 0), (1700, 0), (0, 800), (1700, 800), (900, 0), (900, 800), (0, 400), (1700, 400)):
-    p = make_pet(pet_x, pet_y)
-    w = open_level(p)
-    sc = screen_of(p)
-    if not sc.contains(rect_of(w)):
-        bad_pet.append(("屏外", pet_x, pet_y, rect_of(w)))
-    if overlap(rect_of(w), QRect(p.x(), p.y(), p.width(), p.height())):
-        bad_pet.append(("压小花", pet_x, pet_y))
-    close_win(p)
-check("关卡窗口摆在屏内、不挡小花(8 个位置)", not bad_pet, str(bad_pet[:3]))
-pet = make_pet(1700, 300, 180, 212)
+MARGIN = 8
+
+pet = make_pet(900, 300, 180, 212)
 win = open_level(pet)
-check("小花在屏幕右半 -> 窗口摆在小花左边", rect_of(win).right() < pet.x(), str(rect_of(win)))
+check("窗口上沿贴着小花的脚(窗口 y = 小花 y + 小花高)、水平居中对齐小花", win.y() == 300 + 212 and win.x() + win.width() // 2 == 900 + 90, str(rect_of(win)))
+check("窗口不再有上面那块空地: 附着窗口高 = LH(236)x2 = 472、宽 640", (win.width(), win.height()) == (640, 472))
+check("放得下时不挪小花(move 没被调用)", not pet.move.called and pet._level_saved_pos is None)
 ox, oy = win.speaker_origin
-check("小花在窗口右边 -> 发射点在弹幕框右边(fan 从右边打过来)", ox > 62 + 196, str(win.speaker_origin))
+check("发射点 = 小花头部的位置换算(在窗口上方、框外面): x 对着小花、y 在框顶上方", abs(ox - 160.0) < 1.0 and oy < D.ARENA_BOX[1] and abs(oy - (300 + 212 * 0.35 - 512) / 2.0) < 1.0, str(win.speaker_origin))
 a, b, c, d = D.ARENA_BOX
 check("发射点不在弹幕框里面", not (a <= ox <= a + c and b <= oy <= b + d))
+bad = rect_of(win).intersects(QRect(pet.x(), pet.y(), pet.width(), pet.height())) and overlap(rect_of(win), QRect(pet.x(), pet.y(), pet.width(), pet.height()))
+check("窗口不压小花(只是贴着脚)", not bad)
+close_win(pet)
+check("关窗后没挪过小花,所以也不用挪回去", not pet.move.called)
+
+# 小花离屏幕底边太近: 先把小花往上挪,关窗后挪回原位
+pet = make_pet(900, 800, 180, 212)
+win = open_level(pet)
+want_y = BIG.bottom() + 1 - MARGIN - 472 - 212
+check("小花离底边太近放不下窗口: 先把小花往上挪到放得下的地方(窗口贴着脚、整个在屏内)", pet.move.call_args.args == (900, want_y) and pet._level_saved_pos == (900, 800), str(pet.move.call_args))
+check("挪完以后窗口贴着挪过的小花的脚、整个在屏内", win.y() == want_y + 212 and win.y() + win.height() <= BIG.bottom() + 1 - MARGIN, str(rect_of(win)))
+pet.move.reset_mock()
+close_win(pet)
+check("关窗后把小花挪回原位(900, 800)", pet.move.call_args.args == (900, 800) and pet._level_saved_pos is None, str(pet.move.call_args))
+
+# 离侧边太近
+for x_pet, label, want_x in ((0, "左边", None), (1740, "右边", None)):
+    pet = make_pet(x_pet, 300, 180, 212)
+    win = open_level(pet)
+    moved = pet.move.call_args.args if pet.move.called else None
+    cx_ok = moved is not None and (moved[0] + 90 - 320 >= MARGIN) and (moved[0] + 90 + 320 <= BIG.right() + 1 - MARGIN)
+    check("小花离屏幕%s太近放不下窗口: 先把小花往里挪,窗口整个在屏内、还是贴着脚居中" % label, cx_ok and BIG.contains(rect_of(win)) and win.x() + 320 == moved[0] + 90, "%s %s" % (moved, rect_of(win)))
+    pet.move.reset_mock()
+    close_win(pet)
+    check("关窗后挪回原位(%d, 300)" % x_pet, pet.move.call_args.args == (x_pet, 300))
+
+# 换大小: 重新对齐(小花变大变小,窗口跟着贴脚)
+pet = make_pet(900, 300, 180, 212)
+win = open_level(pet)
+pet.width.return_value, pet.height.return_value = 90, 106
+pet._position_battle_window()
+check("小花换了大小: 窗口重新贴到新的脚下、水平重新居中", win.y() == 300 + 106 and win.x() + win.width() // 2 == 900 + 45, str(rect_of(win)))
 close_win(pet)
 undertale_ui.screen_available_rect = _orig_screen
-# 直接给窗口一个"小花刚好在框里"的屏幕位置 -> 用 SPEAKER_ORIGIN
-win = LevelWindow(progress=new_progress())
+
+# 窗口自己的发射点换算: 小花刚好在框里 -> 退回 SPEAKER_ORIGIN
+win = LevelWindow(progress=new_progress(), attached=True)
 win.move(100, 100)
 gx = 100 + (62 + 98) * win.width() / 320.0
-gy = 100 + (24 + 86) * win.height() / 300.0
+gy = 100 + (6 + 86) * win.height() / float(lw.LH)
 check("小花位置换算后落在弹幕框里: 发射点退回 SPEAKER_ORIGIN(框顶上方)", win.set_speaker_from_screen(gx, gy) == (float(D.SPEAKER_ORIGIN[0]), float(D.SPEAKER_ORIGIN[1])))
 far = win.set_speaker_from_screen(100 - 5000, 100 + 150)
 check("小花很远: 沿同方向收回到打得到框的范围(框中心 -> 发射点射线)", far[0] < 62 and abs(far[0] - (160 - (98 + 110))) < 1e-6, str(far))
-check("没有 SPEAKER_ORIGIN 时的默认发射点也在框外(160, 8)", D.SPEAKER_ORIGIN == (160, 8) and win.speaker_origin == far)
+check("默认发射点(160, -14)在框外", D.SPEAKER_ORIGIN == (160, -14) and win.speaker_origin == far)
 win.close()
+pv = LevelWindow(progress=new_progress())
+check("预览窗口(没有真小花)的发射点 = 预览里小花图的头(在弹幕框外、夹到打得到框的范围)", not (a <= pv.speaker_origin[0] <= a + c and b <= pv.speaker_origin[1] <= b + d), str(pv.speaker_origin))
+pv.close()
 
 # ===================================================================== 6 说话(白色对话气泡) / 说完回调 / hit
 pet = make_pet()
