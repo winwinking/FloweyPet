@@ -137,7 +137,9 @@ def overlap(a, b):
 # 菜单项没变,点了开战斗窗口
 spec = pet_menu._build_menu_spec(make_pet())
 fight_spec = spec[1]
-check("主菜单第二项仍是'战斗'(action)", fight_spec["label"] == "战斗" and fight_spec["type"] == "action")
+check("主菜单第二项仍是'战斗',现在是分类,第一项'躲颗粒'(action,调 _on_fight_clicked)",
+      fight_spec["label"] == "战斗" and fight_spec["type"] == "category"
+      and fight_spec["items"][0]["label"] == "躲颗粒" and fight_spec["items"][0]["type"] == "action")
 
 pet = make_pet()
 check("开始时没有战斗窗口、is_battling() 为 False", pet._battle_win is None and pet.is_battling() is False)

@@ -42,7 +42,15 @@ def _build_menu_spec(pet):
             # unlock.
             "close_after": True,
         },
-        {"type": "action", "label": "战斗", "action": pet._on_fight_clicked},
+        {
+            "type": "category",
+            "key": "fight",
+            "label": "战斗",
+            "items": [
+                {"type": "action", "label": "躲颗粒", "action": pet._on_fight_clicked},  # 3.5.0 的无尽模式,行为不变
+                {"type": "action", "label": "时间线", "action": lambda: pet._open_level()},  # 关卡模式;looked up on click, not at menu build
+            ],
+        },
         {
             "type": "category",
             "key": "act",

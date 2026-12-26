@@ -450,6 +450,24 @@ open_level(pet)
 close_win(pet)
 check("关窗后 _on_battle_closed 重置 AFK、记一次活动", pet._reschedule_afk_timers.call_count == 2 and pet.stats.record_activity.call_count == 2)
 
+# ===================================================================== 9 右键菜单入口
+import pet_menu  # noqa: E402
+
+pet = make_pet()
+spec = pet_menu._build_menu_spec(pet)
+fight = spec[1]
+check("主菜单第二项'战斗'是分类,两项: 躲颗粒 / 时间线", fight["type"] == "category" and [i["label"] for i in fight["items"]] == ["躲颗粒", "时间线"])
+fight["items"][1]["action"]()
+pump()
+check("菜单里点'时间线' -> 开关卡窗口(时间线画面)", isinstance(pet._battle_win, LevelWindow) and pet._battle_win.mode == lw.MODE_TIMELINE)
+close_win(pet)
+fight["items"][0]["action"]()
+pump()
+check("菜单里点'躲颗粒' -> 还是开躲颗粒窗口(行为不变)", isinstance(pet._battle_win, BattleWindow))
+close_win(pet)
+leaf_actions = [i["action"] for i in fight["items"]]
+check("'时间线'那项是点的时候才去找 pet._open_level(菜单建好之后替换也生效)", leaf_actions[1] is not pet._open_level)
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")
