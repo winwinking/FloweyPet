@@ -61,6 +61,35 @@ def whitened(pm):
     return out
 
 
+ALPHA_MIN = 16  # 算"真正有颜色的像素"用的 alpha 下限(抗锯齿的一圈淡边不算)
+
+
+def body_center_x(pm):
+    """小花身体的水平中心: 这一帧图里非透明像素(alpha >= ALPHA_MIN)的最左和最右列的中点,单位 = 图的像素(浮点)。
+    不用窗口矩形的中心(窗口里留了放气泡 / 表情的空位,会偏)。整张图全透明时退回图宽的一半。"""
+    from PyQt6.QtGui import QImage
+
+    img = pm.toImage().convertToFormat(QImage.Format.Format_Alpha8)
+    w, h = img.width(), img.height()
+    if w <= 0 or h <= 0:
+        return 0.0
+    ptr = img.constBits()
+    ptr.setsize(img.sizeInBytes())
+    data = bytes(ptr)
+    bpl = img.bytesPerLine()
+    lo, hi = w, -1
+    for y in range(h):
+        row = data[y * bpl:y * bpl + w]
+        a = next((i for i, v in enumerate(row) if v >= ALPHA_MIN), None)
+        if a is None:
+            continue
+        b = w - 1 - next(i for i, v in enumerate(reversed(row)) if v >= ALPHA_MIN)
+        lo, hi = min(lo, a), max(hi, b)
+    if hi < 0:
+        return w / 2.0
+    return (lo + hi + 1) / 2.0  # 像素 lo..hi 都有颜色: 中点在 lo 的左边缘和 hi 的右边缘之间
+
+
 class DamageNumber(QWidget):
     """往上飘、淡出的红色数字。点击穿透、不抢焦点。"""
 

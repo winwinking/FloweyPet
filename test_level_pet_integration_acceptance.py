@@ -62,7 +62,7 @@ class _Audio:
 
 
 METHODS = (
-    "_position_level_window", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
+    "_position_level_window", "_level_body_cx", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -343,6 +343,40 @@ win = open_level(pet)
 pet.width.return_value, pet.height.return_value = 90, 106
 pet._position_battle_window()
 check("小花换了大小: 窗口重新贴到新的脚下、水平重新居中", win.y() == 300 + 106 and win.x() + win.width() // 2 == 900 + 45, str(rect_of(win)))
+close_win(pet)
+
+# 小花要站在框的正中间: 框的水平中心对准小花身体(非透明像素左右边界的中点),不是桌宠窗口矩形的中心
+from PyQt6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
+
+
+def lopsided(cx_lo, cx_hi, w=180, h=212):
+    """一张身体偏在一侧的小花图: 窗口 w x h,只有 cx_lo..cx_hi 这几列有颜色(窗口里右边留了放气泡的空位)。"""
+    pm = QPixmap(w, h)
+    pm.fill(QColor(0, 0, 0, 0))
+    p = QPainter(pm)
+    p.fillRect(cx_lo, 60, cx_hi - cx_lo, h - 60, QColor(255, 200, 0))
+    p.end()
+    return pm
+
+
+for lo_, hi_ in ((30, 90), (100, 170)):
+    pet = make_pet(900, 300, 180, 212)
+    frames = {"neutral": lopsided(lo_, hi_), "evil": lopsided(0, 180)}  # 别的表情的图宽差很多: 框不能跟着晃
+    pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f.get(name, f["neutral"])
+    want_c = (lo_ + hi_) / 2.0
+    check("身体中心 = neutral 那一帧非透明像素左右边界的中点(%d)" % want_c, abs(pet._level_body_cx() - want_c) < 1e-6, str(pet._level_body_cx()))
+    win = open_level(pet)
+    check("框的水平中心对准小花身体中心(窗口中心 = 屏幕上小花身体中心),不是桌宠窗口矩形的中心", abs((win.x() + win.width() / 2.0) - (900 + want_c)) <= 1.0, "%s want %s" % (rect_of(win), 900 + want_c))
+    pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f["evil"]
+    pet._position_battle_window()
+    check("换表情(图的宽度差很多)以后框不动: 中心还是进关卡时算的那个", abs((win.x() + win.width() / 2.0) - (900 + want_c)) <= 1.0 and abs(pet._level_body_cx() - want_c) < 1e-6)
+    close_win(pet)
+pet = make_pet(0, 300, 180, 212)
+frames = {"neutral": lopsided(30, 90)}
+pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f["neutral"]
+win = open_level(pet)
+moved = pet.move.call_args.args if pet.move.called else None
+check("小花放不下要挪开: 挪完也按身体中心对齐(窗口中心 = 新位置 + 身体中心)", moved is not None and abs((win.x() + win.width() / 2.0) - (moved[0] + 60)) <= 1.0, "%s %s" % (moved, rect_of(win)))
 close_win(pet)
 undertale_ui.screen_available_rect = _orig_screen
 

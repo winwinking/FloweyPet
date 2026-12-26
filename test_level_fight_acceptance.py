@@ -222,7 +222,7 @@ run_until(win, lambda: win._bubble is not None and win._bubble[0] == "哈哈你�
 check("没按准: miss.png + fight_miss_self(气泡)", [n for n, a in fx_] == ["miss"] and win._pfx["miss"] > 0 and not win.ls.just_loaded)
 check("MISS 没有刀光/伤害音效", not [s for s in sfx_ if s in ("slash", "damage")], str(sfx_))
 img = win.render_frame()
-check("MISS 图画在预览里的小花图上方(物理 1x,miss.png 的像素出现)", any(img.pixelColor(x, y).red() > 0 for x in range(30, 130, 3) for y in range(4, lw.FLOWEY_BOX[1] * 2 - 4, 3)))
+check("MISS 图画在预览里的小花图上方(物理 1x,miss.png 的像素出现)", any(img.pixelColor(x, y).red() > 0 for x in range(lw.FLOWEY_BOX[0] * 2 - 20, (lw.FLOWEY_BOX[0] + lw.FLOWEY_BOX[2]) * 2 + 20, 3) for y in range(4, lw.FLOWEY_BOX[1] * 2 - 4, 3)))
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
 check("没读档: 下一波时长是第一阶段的 5 秒", abs(win._plan.duration - 5.0) < 1e-9 and not win._plan.loaded)
 win.close()

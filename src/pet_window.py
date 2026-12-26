@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 
 from PyQt6.QtCore import QPoint, QRect, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QCursor, QDesktopServices, QIcon, QPainter
+from PyQt6.QtGui import QCursor, QDesktopServices, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -1818,6 +1818,24 @@ class PetWindow(QWidget):
             self.stats.record_activity()
         win.open_and_focus()
 
+    def _level_body_cx(self):
+        """小花身体的水平中心(PetWindow 内坐标,浮点): neutral 那一帧里非透明像素左右边界的中点。进关卡时算一次、之后固定
+        (换表情 / 换动作框不跟着晃),只在换了小花大小档(图的尺寸变了)时重算。算不出来(没有图)退回窗口宽的一半。"""
+        try:
+            pm = self.sprites.get_face("neutral", 0)
+            if not isinstance(pm, QPixmap) or pm.isNull():
+                return self.width() / 2.0
+            key = (pm.width(), pm.height())
+            cache = getattr(self, "_level_cx_cache", None)
+            if not isinstance(cache, dict) or cache.get("key") != key:
+                from pet_fx import body_center_x
+
+                cache = {"key": key, "cx": float(body_center_x(pm))}
+                self._level_cx_cache = cache
+            return cache["cx"]
+        except Exception:
+            return self.width() / 2.0
+
     def _position_level_window(self):
         """关卡窗口贴在小花正下方(窗口上沿贴着小花的脚、水平居中对齐小花),看起来就是小花站在框上面。
         小花离屏幕底边或侧边太近、放不下窗口时,先把小花挪到放得下的地方(原来的位置记在 _level_saved_pos,关窗后挪回去);
@@ -1830,25 +1848,26 @@ class PetWindow(QWidget):
         margin = self.config.get("bubble_screen_margin", 8)
         pw, ph = self.width(), self.height()
         ww, wh = win.width(), win.height()
+        bcx = self._level_body_cx()  # 小花身体的水平中心(窗口内坐标): 框的中心对准它,不是对准窗口矩形的中心
         screen = screen_available_rect(self.x(), self.y(), pw, ph)
         inner = screen.adjusted(margin, margin, -margin, -margin)
-        cx = self.x() + pw // 2
+        cx = self.x() + bcx
         lo, hi = inner.left() + ww // 2, inner.right() + 1 - ww // 2
         cx = (inner.center().x() if lo > hi else max(lo, min(cx, hi)))
-        px = cx - pw // 2
+        px = int(round(cx - bcx))
         py = min(self.y(), inner.bottom() + 1 - wh - ph)
         py = max(py, inner.top())
         if (px, py) != (self.x(), self.y()):
             if self._level_saved_pos is None:
                 self._level_saved_pos = (self.x(), self.y())
             self.move(px, py)
-        wx = px + pw // 2 - ww // 2
+        wx = int(round(px + bcx - ww / 2.0))
         wy = py + ph
         if wy + wh > inner.bottom() + 1:  # 放不下: 夹在屏内(会盖住小花的脚)
             wy = max(inner.top(), inner.bottom() + 1 - wh)
         wx = max(inner.left(), min(wx, inner.right() + 1 - ww)) if ww <= inner.width() else wx
         win.move(wx, wy)
-        win.set_speaker_from_screen(px + pw / 2.0, py + ph * BATTLE_SPEAKER_Y_FRACTION)
+        win.set_speaker_from_screen(px + bcx, py + ph * BATTLE_SPEAKER_Y_FRACTION)
         self._position_dialogue_box()
         if self.level_bubble.isVisible():
             self._position_level_bubble()

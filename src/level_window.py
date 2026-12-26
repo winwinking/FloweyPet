@@ -98,9 +98,11 @@ SLASH_FRAME_S = 0.07  # 刀光每帧
 GO_MIN_H = 212  # game over 画面需要的窗口高度(逻辑): 大字 120 + 叙述 + 两行选项 + 边距。框只有 70 高,窗口比它矮,这时临时撑高
 GO_IMG_H = 120  # gameover.png 的高(逻辑像素;图是 640x240 物理,1x 画)
 GO_ROW_H = 18
-FLOWEY_BOX = (24, 58, 45, 53)  # 预览用的小花图在窗口里的位置(窗口逻辑坐标;底边 y=111 = 地面)
-BUBBLE_PREVIEW_X = 92  # 预览里白气泡主体的左边和宽(尖角在它左边)
-BUBBLE_PREVIEW_W = 212
+FLOWEY_BOX = (137, 58, 45, 53)  # 预览用的小花图在窗口里的位置(窗口逻辑坐标;底边 y=111 = 地面)。x 是名义值: 真正的 x 按这一帧图里
+# 有颜色的像素算,让小花身体的水平中心对准框的中心 160(见 LevelWindow._flowey_x0f),和桌面上的小花一个规则
+BUBBLE_PREVIEW_X = 192  # 预览里白气泡主体的左边和宽(尖角在它左边,指向小花)
+BUBBLE_PREVIEW_W = 120
+BUBBLE_PREVIEW_LINES = 5
 NUMBER_RISE_S = 0.9
 FX_WAIT = {  # 演出之后等多久再播下面的台词/下一步
     "slash": 0.45, "hp_drop": 0.6, "reload": 0.5, "miss": 0.9, "dodge": BURROW_TOTAL_S, "shatter": 1.3, "heal": 0.5,  # dodge = 整个钻土/出土动画,fight_dodge 在他钻出来以后才说
@@ -238,7 +240,7 @@ class LevelWindow(QWidget):
         self._frame = QImage(W * SCALE, self._cur_h * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
         if not self._attached:  # 预览: 发射点 = 预览里小花图的头(夹到打得到框的范围)
             fx0, fy0, fw, fh = FLOWEY_BOX
-            self._speaker_origin = BattleWindow.clamp_speaker_origin(fx0 + fw / 2.0, fy0 + fh * 0.3 - self._oy, arena=ARENA_BOX)
+            self._speaker_origin = BattleWindow.clamp_speaker_origin(self._flowey_x0f() + fw / 2.0, fy0 + fh * 0.3 - self._oy, arena=ARENA_BOX)
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -1696,6 +1698,21 @@ class LevelWindow(QWidget):
             _PREVIEW_SPRITES["s"] = s
         return s
 
+    def _flowey_x0f(self):
+        """预览里小花图的左边(逻辑坐标,浮点): 让小花身体的水平中心(neutral 那一帧里有颜色的像素的左右边界中点)正好落在框的
+        中心 BOX_CX。进窗口时算一次,之后固定(换表情 / 钻土 / 抖动都不改它)。"""
+        v = getattr(self, "_flowey_x0_cache", None)
+        if v is None:
+            try:
+                from pet_fx import body_center_x
+
+                bcx = body_center_x(self._preview_sprites().get_face("neutral", 0)) / float(SCALE)
+            except Exception:
+                bcx = FLOWEY_BOX[2] / 2.0
+            v = D.BOX_CX - bcx
+            self._flowey_x0_cache = v
+        return v
+
     def _flowey_dx(self):
         """预览里小花图被打时的抖动偏移(逻辑像素)。"""
         pfx = self._pfx
@@ -1710,7 +1727,8 @@ class LevelWindow(QWidget):
 
     def _draw_flowey_preview(self, p):
         """预览(没有真小花): 窗口上方那一条画真的小花图(assets/faces 的表情)+ 白气泡 + 挨刀时的演出。"""
-        x0, y0, w, h = FLOWEY_BOX
+        x0f = self._flowey_x0f()
+        x0, y0, w, h = int(x0f), FLOWEY_BOX[1], FLOWEY_BOX[2], FLOWEY_BOX[3]
         sprites = self._preview_sprites()
         pfx = self._pfx
         dx = self._flowey_dx()
@@ -1722,12 +1740,12 @@ class LevelWindow(QWidget):
         p.save()
         p.setClipRect(QRect(0, 0, W, y0 + h))  # 地面以下遮住(图的底边 = 地面)
         p.resetTransform()
-        p.drawPixmap(int((x0 + dx) * SCALE), int(y0 * SCALE), pm)
+        p.drawPixmap(int(round((x0f + dx) * SCALE)), int(y0 * SCALE), pm)
         p.restore()
         self._draw_flowey_fx(p, x0, y0, w, h)
         if self._bubble is not None:
             bx, bw = BUBBLE_PREVIEW_X, BUBBLE_PREVIEW_W
-            lines = self._wrap(self._bubble[0], bw - 24)[:3]
+            lines = self._wrap(self._bubble[0], bw - 24)[:BUBBLE_PREVIEW_LINES]
             bh = 20 + len(lines) * 14
             by = int(y0 + h * 0.3 - bh / 2.0)  # 尖角正对小花的头
             p.save()

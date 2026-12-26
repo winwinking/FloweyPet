@@ -212,6 +212,17 @@ check("预览窗口: 上方多 112 的区域(_oy=112)、高 (131+112)*2", (pv._o
 img = pv.render_frame()
 check("预览窗口画面 = 640 x 486,小花图画在最上面那条里", (img.width(), img.height()) == (640, 486) and any(img.pixelColor(x, y).alpha() and img.pixelColor(x, y).red() > 0
       for x in range(lw.FLOWEY_BOX[0] * 2, (lw.FLOWEY_BOX[0] + lw.FLOWEY_BOX[2]) * 2, 3) for y in range(lw.FLOWEY_BOX[1] * 2, (lw.FLOWEY_BOX[1] + lw.FLOWEY_BOX[3]) * 2, 3)))
+_cols = [x for x in range(0, 2 * (lw.BUBBLE_PREVIEW_X - 8)) if any(img.pixelColor(x, y).red() + img.pixelColor(x, y).green() + img.pixelColor(x, y).blue() > 30 for y in range(0, lw.PREVIEW_TOP * 2, 2))]
+check("预览窗口上面画的小花: 身体(有颜色的像素左右边界中点)在框的正中间(逻辑 160 = 物理 320,误差 <= 1)", _cols and abs((_cols[0] + _cols[-1] + 1) / 2.0 - 320) <= 1.0, str((_cols[0], _cols[-1]) if _cols else None))
+from pet_fx import body_center_x  # noqa: E402
+from PyQt6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
+_pm = QPixmap(100, 50)
+_pm.fill(QColor(0, 0, 0, 0))
+_pp = QPainter(_pm)
+_pp.fillRect(20, 10, 30, 30, QColor(255, 0, 0))
+_pp.fillRect(24, 0, 2, 5, QColor(255, 0, 0, 5))  # 几乎透明的一点杂边不算
+_pp.end()
+check("body_center_x: 非透明像素(alpha >= 16)的左右边界中点,忽略几乎透明的杂边", abs(body_center_x(_pm) - 35.0) < 1e-6, str(body_center_x(_pm)))
 pv.close()
 
 # 框变形: 高度不变、顶边和底边都不动,只改宽度(叙述框 288 宽 <-> 出招框,居中)
