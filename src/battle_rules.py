@@ -139,7 +139,7 @@ class Speaker(object):
 class Pellet(object):
     __slots__ = (
         "x", "y", "vx", "vy", "ax", "ay", "age", "ang", "color", "size", "owner",
-        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal",
+        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal", "burst_k",
     )
 
     def __init__(self, x, y, vx, vy, **extra):
@@ -158,6 +158,7 @@ class Pellet(object):
         self.orbit = None
         self.home = 0.0
         self.heal = DEFAULT_HEAL  # 只有绿颗粒用:吃到回多少血
+        self.burst_k = 1.9  # 只有停顿突袭的颗粒用:放出去的速度 = v() x 它(关卡模式的小框里调慢)
         self.drag = 0.0
         self.bounces = 0
         self.entered = False
@@ -681,6 +682,10 @@ def _start_heal(bt):
         bt.add(x + ox, y + oy, sp, 0)
 
 
+# 3.6.0 关卡模式的小框(70 高)里重新摆的招式: Battle(tune=...) 不为空时,start_pattern 优先用这里的版本
+# (在 level_patterns.py 里注册);tune 为空(无尽模式、默认)时一律走下面 PATTERN_STARTERS 里原来的版本,一个数字都没动。
+TUNED_STARTERS = {}
+
 PATTERN_STARTERS = {
     "rain": _start_rain,
     "ring": _start_ring,
@@ -729,7 +734,7 @@ class Battle(object):
 
     def __init__(self, difficulty="normal", seed=None, rng=None, practice="auto", god=False,
                  speakers=None, best=0.0, director=None, arena_box=None, diff=None, max_hp=None, hp=None,
-                 speed_mult=None, count_mult=1.0, aim_bias=0.0, endless=True, heal_amount=None, iframe_s=None):
+                 speed_mult=None, count_mult=1.0, aim_bias=0.0, endless=True, heal_amount=None, iframe_s=None, tune=None):
         # 3.6.0 关卡模式的可选参数(全部默认 = 3.5.0 行为):
         #   arena_box   战斗框基准矩形 (x,y,w,h),默认 BASE_BOX
         #   diff        覆盖 DIFF[difficulty] 里的键(mult/dmg/gap/...)
@@ -740,6 +745,8 @@ class Battle(object):
         #   endless     False = 没有里程碑/纪录/"被打中"台词(回合制的台词由关卡层决定)
         #   heal_amount {"heal":n,"healDrop":n} 绿颗粒回血量覆盖
         #   iframe_s    受伤后无敌秒数,默认 IFRAME_SECONDS
+        #   tune        {招式key: {旋钮: 值}, "pellet_size": 倍率}:关卡模式小框里的重新摆法(见 TUNED_STARTERS / level_patterns.py),
+        #               默认 None = 空 = 3.5.0 的原样
         if difficulty not in DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         self.difficulty = difficulty
@@ -757,6 +764,8 @@ class Battle(object):
         self.endless = bool(endless)
         self.heal_amount = dict(heal_amount) if heal_amount else {}
         self.iframe_s = float(iframe_s) if iframe_s is not None else IFRAME_SECONDS
+        self.tune = dict(tune) if tune else {}
+        self.pellet_scale = float(self.tune.get("pellet_size", 1.0))
 
         self.arena = Arena(arena_box if arena_box is not None else BASE_BOX)
         self.soul = Soul(self.arena)
@@ -814,13 +823,18 @@ class Battle(object):
         self.tasks.append({"t": delay, "kind": kind, "params": params})
 
     def add(self, x, y, vx, vy, **extra):
+        if self.pellet_scale != 1.0:  # 关卡模式小框里颗粒按比例缩小(判定半径和画的大小都跟着 size 走)
+            extra["size"] = extra.get("size", 1) * self.pellet_scale
         p = Pellet(x, y, vx, vy, **extra)
         self.pellets.append(p)
         self.spawn_count += 1
         return p
 
     def start_pattern(self, key):
-        PATTERN_STARTERS[key](self)
+        if self.tune and key in TUNED_STARTERS and key in self.tune:
+            TUNED_STARTERS[key](self)
+        else:
+            PATTERN_STARTERS[key](self)
 
     def begin_pattern(self, pattern):
         self.emit(EV_NEW_PATTERN, key=pattern.key, name=pattern.name)
@@ -943,7 +957,7 @@ class Battle(object):
                 p.wait -= dt
                 if p.wait <= 0:
                     a = math.atan2(sy - p.y, sx - p.x)
-                    sp = self.v() * 1.9
+                    sp = self.v() * p.burst_k
                     p.vx = math.cos(a) * sp
                     p.vy = math.sin(a) * sp
                     p.ang = a
@@ -992,7 +1006,7 @@ class Battle(object):
                         p.bounces -= 1
                 if p.split_at and p.age >= p.split_at:
                     p.dead = True
-                    n = self.count(12)
+                    n = self.count(self.tune.get("split", {}).get("n", 12))
                     off = self.rng.random()
                     for q in range(n):
                         aa = off + q * math.pi * 2 / n

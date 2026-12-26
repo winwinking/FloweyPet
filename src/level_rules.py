@@ -18,6 +18,7 @@ import random
 import battle_rules as br
 import level_data as D
 from level_director import ScriptedDirector
+import level_patterns  # noqa: F401  (注册关卡模式小框里重新摆的招式)
 
 PHASE_1, PHASE_2, PHASE_3 = 1, 2, 3
 
@@ -140,7 +141,7 @@ def make_battle(plan, rng, arena_box=None, speakers=None, god=False):
     return br.Battle(
         "normal", rng=rng, god=god, speakers=speakers, director=director, arena_box=arena_box,
         diff={"dmg": plan.dmg}, max_hp=plan.max_hp, hp=plan.hp, speed_mult=plan.speed, count_mult=plan.count,
-        aim_bias=plan.aim_bias, endless=False, heal_amount=plan.heal_amount,
+        aim_bias=plan.aim_bias, endless=False, heal_amount=plan.heal_amount, tune=D.LEVEL_TUNE,
     )
 
 

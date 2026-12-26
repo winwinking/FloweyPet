@@ -108,30 +108,30 @@ TIRED_AFTER = 3  # 第二阶段回合数超过 最少回合+3 后每回合动摇
 P3_WAITING_ROUNDS = 2  # 第三阶段连续这么多回合没点 MERCY -> phase3_waiting
 FLOWEY_FLIRT_CHANCE = 0.5
 
-# 窗口布局(第 5 轮,照原版 Froggit / Toriel): 关卡窗口贴在桌面小花脚下,从上到下只有 框 / LV HP 行 / 四个按钮。
+# 窗口布局(第 5、6 轮,照原版 Undertale 的扁框): 关卡窗口贴在桌面小花脚下,从上到下只有 框 / LV HP 行 / 四个按钮。
 # 所有框(叙述框和出招框)用同一个高度 BOX_H,顶边紧贴窗口上沿(BOX_TOP 是留给白边的一点点边距);叙述阶段是满宽长方形
-# (宽 TEXT_W),出招时高度不变、顶边和底边都不动,只往中间收窄成出招框(宽 WAVE_W),出完再展开。
+# (宽 TEXT_W,原版 575x140 物理的比例),出招时高度不变、顶边和底边都不动,只往中间收窄成出招框(宽按招式,见 PATTERN_SHAPES),出完再展开。
 # ★ BOX_H 在这里改: 改了会同时影响 框的高度(叙述框和出招框)、窗口高度(LH 在 level_window 里按 BOX_BOTTOM 推出来)、
-#   弹幕框的大小(= 之前验过可躲性的 196 x BOX_H 大框:改了就要重新跑 tools/check_levels.py)、攻击条垂直居中的位置、
-#   ACT/ITEM 子菜单的位置、发射点(SPEAKER_ORIGIN 是框顶上方多少)。
-BOX_H = 172
+#   所有出招框的大小(第 6 轮起招式是按 70 高重新摆的:LEVEL_TUNE 里的数,改高度要重新看每个招式)、攻击条垂直居中的位置、
+#   ACT/ITEM 子菜单的位置、叙述每页行数(level_window.NARR_LINES)、发射点(SPEAKER_ORIGIN 是框顶上方多少)。
+BOX_H = 70
 BOX_TOP = 3  # 框顶(白边画在框外面 3 像素,所以白边正好贴着窗口最上沿)
 BOX_BOTTOM = BOX_TOP + BOX_H
 BOX_CX = 160
 TEXT_W = 288  # 叙述框宽(满宽长方形)
-WAVE_W = 196  # 出招框宽
+WAVE_W = 100  # 出招框默认宽(没有特别规定宽度的招式用它)
 TEXT_BOX = (BOX_CX - TEXT_W // 2, BOX_TOP, TEXT_W, BOX_H)
-ARENA_BOX = (BOX_CX - WAVE_W // 2, BOX_TOP, WAVE_W, BOX_H)  # = (62, 3, 196, 172):出招框(默认形状)
-# 发射点(fan / drift 从这里出): 框顶上方 20 像素(和第 4 轮验过可躲性时一样:框顶 6、发射点 -14)。
+ARENA_BOX = (BOX_CX - WAVE_W // 2, BOX_TOP, WAVE_W, BOX_H)  # = (110, 3, 100, 70):出招框(默认形状)
+# 发射点(fan / drift 从这里出): 框顶上方 20 像素。
 # 附着在真小花上时用小花头部的屏幕位置换算,落在框里面才退回它。
 SPEAKER_ORIGIN = (160, BOX_TOP - 20)
 
-# 框随招式变形(第 4 轮做的表): 第 5 轮先不按招式变形状 -- 所有招式都映射到默认框 SHAPE_BIG(等 Jo 定了外观再打开
-# SHAPES_ENABLED,再跑机器人)。表保留在这里。打开以后一波里招式要不同形状时取大框。
-SHAPES_ENABLED = False
+# 框随招式变宽窄(第 6 轮): 高度永远是 BOX_H;宽度默认 100,burst / orbit / ring 收成 70(小方块),
+# wall / blueWall / orangeWall / soul 放宽到 160(扁长条)。一波里招式要的宽度不一样时取最宽的。
+SHAPES_ENABLED = True
 SHAPE_BIG = (WAVE_W, BOX_H)
-SHAPE_SMALL = (120, 120)  # 小方块: burst / orbit / ring
-SHAPE_FLAT = (240, 84)  # 扁长条: soul / wall / blueWall / orangeWall
+SHAPE_SMALL = (70, BOX_H)  # 小方块: burst / orbit / ring
+SHAPE_FLAT = (160, BOX_H)  # 放宽: soul / wall / blueWall / orangeWall
 PATTERN_SHAPES = {
     "burst": SHAPE_SMALL, "orbit": SHAPE_SMALL, "ring": SHAPE_SMALL,
     "soul": SHAPE_FLAT, "wall": SHAPE_FLAT, "blueWall": SHAPE_FLAT, "orangeWall": SHAPE_FLAT,
@@ -139,23 +139,43 @@ PATTERN_SHAPES = {
 
 
 def box_for_shape(shape):
-    """形状 (w, h) -> 框矩形 (x, y, w, h): 底边固定、水平居中。"""
+    """形状 (w, h) -> 框矩形 (x, y, w, h): 顶边底边都固定(高度永远是 BOX_H)、水平居中。"""
     w, h = shape
     return (BOX_CX - w // 2, BOX_BOTTOM - h, w, h)
 
 
 def wave_shape(kinds, enabled=None):
-    """这一波的框形状。SHAPES_ENABLED 关着(现在)时一律是默认框;打开时所有招式的形状一样就用它,不一样(或没有招式)取大框。
+    """这一波的框形状。SHAPES_ENABLED 关着时一律是默认框;打开时一波里招式要的宽度不一样就取最宽的;没有招式 = 默认框。
     enabled 参数只给测试用(不改全局开关就能验表)。"""
     if not (SHAPES_ENABLED if enabled is None else enabled):
         return SHAPE_BIG
-    shapes = {PATTERN_SHAPES.get(k, SHAPE_BIG) for k in kinds}
-    return shapes.pop() if len(shapes) == 1 else SHAPE_BIG
+    widths = [PATTERN_SHAPES.get(k, SHAPE_BIG)[0] for k in kinds] or [SHAPE_BIG[0]]
+    return (max(widths), BOX_H)
 
 
 def wave_box(kinds, enabled=None):
     return box_for_shape(wave_shape(kinds, enabled))
 
+
+# 关卡模式小框里每个招式的摆法旋钮(level_patterns.py 读它; Battle(tune=LEVEL_TUNE)): 框只有 70 高,17 种花样照大框的
+# 数摆进去会挤成一团,所以按框重新摆了:减数量、拉间距、让出生点离红心近一点;红心不变小(颗粒略小一点)。
+# 没出现在这里的招式(soul / laser / blueWall / orangeWall / heal / healDrop / drift)用原来的摆法,它们本来就按框的位置算。
+LEVEL_TUNE = {
+    "pellet_size": 0.85,
+    "rain": {"n": 4, "gap": 0.22},
+    "ring": {"R": 70, "gap": 4},
+    "aimed": {"gap": 0.45, "speed_k": 1.0, "spread": 0.24},
+    "bounce": {"n": 3, "gap": 0.5, "margin": 12, "bounces": 2},
+    "fan": {"volleys": 2, "interval": 0.7, "n": 3, "step": 0.38},
+    "wall": {"hole_near": 50},
+    "burst": {"n": 6, "R": 30, "speed_k": 0.9},
+    "homing": {"n": 2, "gap": 0.35, "speed_k": 0.7, "home": 1.6},
+    "spiral": {"inset": 14, "n": 8, "gap": 0.2, "step": 0.8},
+    "split": {"n": 8},
+    "orbit": {"n": 10, "R": 60, "gap": 4},
+    "boomerang": {"n": 3, "gap": 0.25, "margin": 12},
+    "shrink": {"w": 0.6, "h": 1.0},
+}
 
 # FIGHT
 BAR_SECONDS = 1.2  # 光标走完整条的时间

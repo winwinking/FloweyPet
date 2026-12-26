@@ -23,10 +23,10 @@ RING = "ring"
 END_LEVEL = "level1"  # 直接进第一关(满血,不算死亡)
 END_OVER = "gameover"
 
-PELLET_DURATION = 6.5  # 一颗慢颗粒从发射点飘过整个框
+PELLET_DURATION = 4.0  # 一颗慢颗粒从发射点(框顶上方 20)飘过整个 70 高的框(约 2.2 秒)再多留一会
 RING_GAP = 5
 RING_SPEED = 0.6
-RING_DURATION = 6.6  # 圈在大约 6.25 秒缩到中心:这时还没被碰到 = 钻出去了
+RING_DURATION = 3.6  # 圈(半径 70)在大约 2.4 秒缩到中心:这时还没被碰到 = 钻出去了
 
 # pool: 这一波之后播的台词池;wave: 接着放哪一波(None = 结束);end: None / END_LEVEL / END_OVER
 Next = namedtuple("Next", "pool wave end")
@@ -61,5 +61,5 @@ def make_battle(wave, rng, arena_box=D.ARENA_BOX, god=False):
         raise ValueError("unknown tutorial wave: %r" % (wave,))
     return br.Battle(
         "normal", rng=rng, god=god, speakers=[br.Speaker(D.SPEAKER_ORIGIN)], director=director, arena_box=arena_box,
-        diff={"dmg": DAMAGE}, max_hp=HP, hp=HP, speed_mult=speed, count_mult=count, endless=False,
+        diff={"dmg": DAMAGE}, max_hp=HP, hp=HP, speed_mult=speed, count_mult=count, endless=False, tune=D.LEVEL_TUNE,
     )

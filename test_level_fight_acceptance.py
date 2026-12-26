@@ -320,12 +320,12 @@ check("第 4 刀出手前说 fight_warn(前 3 刀不说)", said == [False, False
 win = to_wave()
 b = win._battle
 check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 5.0 and b.director.duration == 5.0)
-check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 默认出招框 62,3,196,172)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (62.0, 3.0, 196.0, 172.0) and b.endless is False
+check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 默认出招框 110,3,100,70)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (110.0, 3.0, 100.0, 70.0) and b.endless is False
       and b.hp == win.ls.hp == 20 and b.max_hp == 20 and b.diff["dmg"] == 3)
 check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85) < 1e-9)
 check("放弹幕: 鼠标指针隐藏", win.cursor().shape() == Qt.CursorShape.BlankCursor)
 img = win.render_frame()
-check("弹幕框白边在弹幕框位置", phys(img, (62 - 2) * 2, 100 * 2) == (255, 255, 255) and phys(img, (62 + 196 + 1) * 2, 100 * 2) == (255, 255, 255))
+check("弹幕框白边在弹幕框位置", phys(img, (110 - 2) * 2, 40 * 2) == (255, 255, 255) and phys(img, (110 + 100 + 1) * 2, 40 * 2) == (255, 255, 255))
 st_b = win.ls.round_in_phase
 t_end = run_until(win, lambda: win.mode == lw.MODE_MENU, 20)
 check("放满 5 秒硬时长后: 结算(round_in_phase +1)、框变回文本框、回玩家回合", win.ls.round_in_phase == st_b + 1 and win._battle is None and win._last_wave is not None and win._last_wave["duration"] == 5.0)
@@ -333,7 +333,7 @@ check("wave_end 带结算数据: 完美回合(没被打中)", win._last_wave["pe
 check("完美回合: 连续完美数 +1", win.ls.perfect_streak == 1)
 check("回到玩家回合: 光标恢复", win.cursor().shape() != Qt.CursorShape.BlankCursor)
 adv(win, 2.0)
-check("框变回文本框(16,3,288,172)", [round(v) for v in win.arena_rect] == [16, 3, 288, 172], str(win.arena_rect))
+check("框变回文本框(16,3,288,70)", [round(v) for v in win.arena_rect] == [16, 3, 288, 70], str(win.arena_rect))
 win.close()
 
 # 被打中: HP、音效、结算
@@ -344,6 +344,8 @@ b.add(b.soul.x, b.soul.y, 0, 0)
 win.advance(DT)
 check("被打中: 扣 3 点血(第 1 关)、hurt 音效", b.hp == 17 and "hurt" in sfx2)
 win._battle.pellets = []
+win._battle.tasks = []
+win._battle.director.cues = []  # 第 6 轮: 框只有 100 宽,站着不动会被后面的招式再打中,这里只验"被打中 1 次"
 check("被打中: 弹幕期间 HP 条显示的是 Battle 里的血", win._shown_hp() == 17)
 img = win.render_frame()
 bar_w = int(round(20 * 1.5))
@@ -443,20 +445,20 @@ b = win._battle
 b.pellets = []
 b.tasks = []
 b.director.cues = []
-b.add(150.0, 100.0, 0, 0)
-b.add(20.0, 100.0, 0, 0)
-b.soul.x = b.soul.tx = 200.0
-b.soul.y = b.soul.ty = 150.0
+b.add(150.0, 30.0, 0, 0)
+b.add(20.0, 30.0, 0, 0)
+b.soul.x = b.soul.tx = 180.0
+b.soul.y = b.soul.ty = 55.0
 win.advance(0.001)
 img = win.render_frame()
 p_ = BASSETS.pellet("white")
-check("颗粒画在框里(白色)", any(phys(img, 150 * 2 + dx, 100 * 2 + dy) == (255, 255, 255) for dx in range(-6, 7) for dy in range(-6, 7)))
-check("框外面的颗粒被框裁掉(x=20 在框左边 62 之外)", all(phys(img, 20 * 2 + dx, 100 * 2 + dy) == (0, 0, 0) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)))
-check("红心画在红心位置(红色)", any(phys(img, 200 * 2 + dx, 150 * 2 + dy) == (255, 0, 0) for dx in range(-8, 9) for dy in range(-8, 9)))
+check("颗粒画在框里(白色)", any(phys(img, 150 * 2 + dx, 30 * 2 + dy) == (255, 255, 255) for dx in range(-6, 7) for dy in range(-6, 7)))
+check("框外面的颗粒被框裁掉(x=20 在框左边 110 之外)", all(phys(img, 20 * 2 + dx, 30 * 2 + dy) == (0, 0, 0) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)))
+check("红心画在红心位置(红色)", any(phys(img, 180 * 2 + dx, 55 * 2 + dy) == (255, 0, 0) for dx in range(-8, 9) for dy in range(-8, 9)))
 b.soul.become_blue(2.0)
 win.advance(0.001)
 img = win.render_frame()
-check("蓝心画蓝色", any(phys(img, 200 * 2 + dx, 150 * 2 + dy)[2] > 200 and phys(img, 200 * 2 + dx, 150 * 2 + dy)[0] < 100 for dx in range(-8, 9) for dy in range(-8, 9)))
+check("蓝心画蓝色", any(phys(img, 180 * 2 + dx, 55 * 2 + dy)[2] > 200 and phys(img, 180 * 2 + dx, 55 * 2 + dy)[0] < 100 for dx in range(-8, 9) for dy in range(-8, 9)))
 win.close()
 
 # 阶段切换台词:第一阶段第 2 回合结束 -> 进第二阶段,说 phase2_enter_lv1

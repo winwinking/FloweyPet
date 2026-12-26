@@ -78,7 +78,7 @@ BTN_PHYS_Y = (D.BOX_BOTTOM + 24) * 2  # 按钮顶(物理像素)
 BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
-NARR_LINES = 4  # 文本框一页最多几行
+NARR_LINES = 3  # 文本框一页最多几行(框高 70,三行基线 18 / 33 / 48)
 DEATH_HOLD_S = 0.8  # 致命一击之后碎心图停多久(之后是处决台词)
 DEATH_SHARD_S = 1.4  # 碎片飞散多久
 SHARD_GRAVITY = 260.0
@@ -95,6 +95,7 @@ BAR_W = 562  # 攻击条(target.png)宽度,物理像素
 BAR_FLASH_S = 0.35  # 按下之后光标停住闪一下
 CURSOR_FLICKER_S = 0.08
 SLASH_FRAME_S = 0.07  # 刀光每帧
+GO_MIN_H = 212  # game over 画面需要的窗口高度(逻辑): 大字 120 + 叙述 + 两行选项 + 边距。框只有 70 高,窗口比它矮,这时临时撑高
 GO_IMG_H = 120  # gameover.png 的高(逻辑像素;图是 640x240 物理,1x 画)
 GO_ROW_H = 18
 FLOWEY_BOX = (24, 58, 45, 53)  # 预览用的小花图在窗口里的位置(窗口逻辑坐标;底边 y=111 = 地面)
@@ -232,8 +233,9 @@ class LevelWindow(QWidget):
         self._hit_cd = 0.0
         self._last_wave = None  # 上一波结束时的 wave_end 数据(测试/预览看)
 
+        self._cur_h = LH + self._oy  # 窗口此刻的逻辑高度(game over 画面会临时撑高到 GO_MIN_H)
         self._apply_size(self._screen_dpr())
-        self._frame = QImage(W * SCALE, (LH + self._oy) * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+        self._frame = QImage(W * SCALE, self._cur_h * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
         if not self._attached:  # 预览: 发射点 = 预览里小花图的头(夹到打得到框的范围)
             fx0, fy0, fw, fh = FLOWEY_BOX
             self._speaker_origin = BattleWindow.clamp_speaker_origin(fx0 + fw / 2.0, fy0 + fh * 0.3 - self._oy, arena=ARENA_BOX)
@@ -270,7 +272,23 @@ class LevelWindow(QWidget):
 
     def _apply_size(self, dpr):
         dpr = dpr if dpr and dpr > 0 else 1.0
-        self.setFixedSize(int(round(W * SCALE / dpr)), int(round((LH + self._oy) * SCALE / dpr)))
+        self.setFixedSize(int(round(W * SCALE / dpr)), int(round(self._cur_h * SCALE / dpr)))
+
+    def _fit_height(self):
+        """game over 画面(整窗黑底、大字 + 两行选项)比 70 高的框的窗口要高:进去时临时把窗口往下撑到放得下,出来(再来一次 / 换画面)
+        再缩回去。顶边不动;撑高以后底边出了屏幕就整体往上挪。"""
+        want = max(LH + self._oy, GO_MIN_H) if self._gameover_view() else LH + self._oy
+        if want == self._cur_h:
+            return
+        self._cur_h = want
+        self._frame = QImage(W * SCALE, want * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
+        self._apply_size(self._screen_dpr())
+        if self._attached and self.isVisible():
+            screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+            if screen is not None:
+                g = screen.availableGeometry()
+                if self.y() + self.height() > g.bottom() + 1:
+                    self.move(self.x(), max(g.top(), g.bottom() + 1 - self.height()))
 
     def center_on_screen(self):
         screen = QGuiApplication.primaryScreen()
@@ -789,7 +807,7 @@ class LevelWindow(QWidget):
 
     def _canvas_h(self):
         """画布(整个窗口)的逻辑高度。"""
-        return LH + self._oy
+        return self._cur_h
 
     def _view_oy(self):
         """视图坐标到窗口坐标的竖直偏移: 预览模式上方多一条小花区域;game over 画面整个窗口黑底,用窗口坐标。"""
@@ -815,7 +833,7 @@ class LevelWindow(QWidget):
         rows = self._rows()
         if self._rows_kind in ("act", "item"):
             return [QRectF(bx + 30, by + 8 + i * 19, 150, 17) for i in range(len(rows))]
-        return [QRectF(bx + 84, by + 26 + i * 15, 120, 14) for i in range(len(rows))]
+        return [QRectF(bx + 84, by + 21 + i * 14, 120, 13) for i in range(len(rows))]
 
     def _move_row(self, delta):
         rows = self._rows()
@@ -959,7 +977,7 @@ class LevelWindow(QWidget):
     def screen_to_logic(self, gx, gy):
         """屏幕坐标 -> 画布的逻辑坐标(320x300)。"""
         return ((gx - self.x()) * W / float(max(1, self.width())),
-                (gy - self.y()) * (LH + self._oy) / float(max(1, self.height())) - self._oy)
+                (gy - self.y()) * self._canvas_h() / float(max(1, self.height())) - self._oy)
 
     def set_speaker_from_screen(self, gx, gy):
         """用小花在屏幕上的位置设发射点(窗口必须已经摆好位置)。先换算、再夹到打得到弹幕框的范围(沿"框中心 -> 发射点"
@@ -1196,6 +1214,7 @@ class LevelWindow(QWidget):
 
     def advance(self, dt):
         """推进一帧。真实运行由 QTimer 带 perf_counter 的 dt 调用;测试直接喂 dt。"""
+        self._fit_height()
         if self._paused or self._closing:
             self.update()
             return
@@ -1256,7 +1275,7 @@ class LevelWindow(QWidget):
     # ------------------------------------------------------------ 输入
     def _to_logic(self, pos):
         return (pos.x() * W / float(max(1, self.width())),
-                pos.y() * (LH + self._oy) / float(max(1, self.height())) - self._view_oy())
+                pos.y() * self._canvas_h() / float(max(1, self.height())) - self._view_oy())
 
     def _button_rect(self, i):
         """按钮的逻辑矩形(物理 / SCALE)。"""
@@ -1460,6 +1479,7 @@ class LevelWindow(QWidget):
 
     def render_frame(self):
         """把当前画面画进 320*2 x 300*2 的 QImage 并返回(测试直接用它取色)。"""
+        self._fit_height()
         img = self._frame
         img.fill(QColor(0, 0, 0))
         p = QPainter(img)
