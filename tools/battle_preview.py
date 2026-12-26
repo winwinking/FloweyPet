@@ -93,7 +93,7 @@ def make_level_window(args, sfx=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    if args.sound and not os.environ.get("FLOWEYPET_DATA_DIR"):
+    if (args.sound or args.mode == "levels") and not os.environ.get("FLOWEYPET_DATA_DIR"):
         import tempfile
 
         os.environ["FLOWEYPET_DATA_DIR"] = tempfile.mkdtemp(prefix="floweypet_preview_")  # before anything imports paths
@@ -105,12 +105,14 @@ def main(argv=None):
 
     audio = None
     sfx = {}
-    if args.sound:
+    if args.sound or args.mode == "levels":  # 关卡预览默认有声(不加开关): 音效 + 小花白气泡 / 叙述框的打字声,和真桌宠同一个 AudioManager
         from audio import AudioManager
 
         audio = AudioManager()
         sfx = {"sfx_play": audio.play_battle_sfx, "sfx_stop": audio.stop_battle_music,
                "ui_move": audio.play_menu_move, "ui_select": audio.play_menu_select}
+        if args.mode == "levels":
+            sfx["voice_play"] = audio.play_level_voice
     if args.mode == "levels":
         win = make_level_window(args, sfx)
         win.closed.connect(app.quit)

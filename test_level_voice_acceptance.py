@@ -260,6 +260,79 @@ win2.close()
 src_pw = (ROOT / "src" / "pet_window.py").read_text(encoding="utf-8")
 check("PetWindow 开关卡窗口时把 audio.play_level_voice 传给它", "voice_play=self.audio.play_level_voice" in src_pw)
 
+# ===================================================================== 6 预览窗口(tools/battle_preview.py): 气泡逐字打 + 说话声
+sys.path.insert(0, str(ROOT / "tools"))
+import battle_preview  # noqa: E402
+from dialogue_box import TYPE_INTERVAL_MS  # noqa: E402
+
+heard = []
+pv = lw.LevelWindow(level=1, progress=pr, god=True, seed=1, attached=False, lines=LevelLines(pools={}), voice_play=lambda k, c: heard.append((k, c)))
+pv._start_bubble("你好呀,小朋友", 5.0, "neutral")
+check("预览气泡: 刚开口一个字都还没出来", int(pv._bubble_typed) == 0 and not heard)
+pv._advance_bubble_typing(0.2)
+cps = 1000.0 / TYPE_INTERVAL_MS
+check("预览气泡: 速度和真小花的白气泡一样(每 %dms 一个字 = %.1f 字/秒)" % (TYPE_INTERVAL_MS, cps), int(pv._bubble_typed) == int(0.2 * cps) == 5, str(pv._bubble_typed))
+check("预览气泡: 每个新字响一次 talk(逐字,标点交给 audio 去滤)", [k for k, _ in heard] == ["talk"] * 5 and "".join(c for _, c in heard) == "你好呀,小", str(heard))
+pv._advance_bubble_typing(5.0)
+check("打完整句为止,不多响", len(heard) == 7 and int(pv._bubble_typed) == 7)
+pv._advance_bubble_typing(1.0)
+check("打完以后不再响", len(heard) == 7)
+heard.clear()
+pv._start_bubble("撕破脸了", 5.0, ["evil"])
+pv._advance_bubble_typing(5.0)
+check("预览气泡: 变脸的话用 evil 声音", [k for k, _ in heard] == ["evil"] * 4, str(heard))
+heard.clear()
+pv._start_bubble("一二三四五六", 5.0, ["neutral", "evil"])
+pv._advance_bubble_typing(5.0)
+kinds = [k for k, _ in heard]
+check("预览气泡: 一句里中途换脸,声音跟着换(和真白气泡一样: 打到全文一半那个字起换)", kinds == ["talk"] * 2 + ["evil"] * 4, str(kinds))
+heard.clear()
+pv._start_bubble("* 旁白", 5.0, "evil")
+pv._advance_bubble_typing(5.0)
+check("预览气泡: * 开头的用 narr", all(k == "narr" for k, _ in heard) and heard, str(heard))
+# 画面: 逐字出现
+pv._start_bubble("一二三四五六七八九十", 5.0, "neutral")
+pv.show()
+app.processEvents()
+
+
+def dark_px(win):
+    im = win.render_frame()
+    x0, x1 = lw.BUBBLE_PREVIEW_X * 2 + 20, (lw.BUBBLE_PREVIEW_X + lw.BUBBLE_PREVIEW_W) * 2 - 20
+    return sum(1 for x in range(x0, x1) for y in range(30, 150) if im.pixelColor(x, y).red() < 100 and im.pixelColor(x, y).green() < 100)
+
+
+n0 = dark_px(pv)
+pv._advance_bubble_typing(0.15)
+n1 = dark_px(pv)
+pv._advance_bubble_typing(5.0)
+n2 = dark_px(pv)
+check("预览气泡画面: 字是一个一个出现的(刚开口没有字、打了几个字变多、打完最多)", n0 < n1 < n2, "%d %d %d" % (n0, n1, n2))
+pv.close()
+# 脚本里说话: 走 _speak -> 逐字
+heard2 = []
+pw2 = lw.LevelWindow(level=1, progress=pr, god=True, seed=1, attached=False, lines=LevelLines(pools={}), voice_play=lambda k, c: heard2.append((k, c)))
+pw2._speak("你好", ["neutral"], "x")
+for _ in range(60):
+    pw2.advance(1 / 60.0)
+check("预览里小花在脚本里说话(_speak)也逐字响", [k for k, _ in heard2] == ["talk", "talk"], str(heard2))
+pw2.close()
+# 没传 voice_play: 不报错,照常逐字
+pw3 = lw.LevelWindow(level=1, progress=pr, god=True, seed=1, attached=False, lines=LevelLines(pools={}))
+pw3._start_bubble("静悄悄", 2.0, "neutral")
+pw3._advance_bubble_typing(1.0)
+check("没传 voice_play 时不报错", int(pw3._bubble_typed) == 3)
+pw3.close()
+# battle_preview 接线
+ns = battle_preview.parse_args(["--mode", "levels"])
+src_bp = (ROOT / "tools" / "battle_preview.py").read_text(encoding="utf-8")
+check("预览脚本: 没有新增开关(--sound 照旧默认关,只管无尽模式)", battle_preview.parse_args([]).sound is False and ns.sound is False and "--mute" not in src_bp and "--no-voice" not in src_bp)
+check("预览脚本: 关卡模式默认建 AudioManager 并把 audio.play_level_voice 当 voice_play 传给窗口", 'args.mode == "levels"' in src_bp and 'sfx["voice_play"] = audio.play_level_voice' in src_bp)
+got = []
+w4 = battle_preview.make_level_window(ns, {"voice_play": got.append})
+check("make_level_window 把 voice_play 交给 LevelWindow", w4._voice_play == got.append)
+w4.close()
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")

@@ -35,7 +35,8 @@ from battle_window import BattleWindow
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
 from level_lines import LevelLines, is_narration
-from level_bubble import paint_bubble
+from dialogue_box import TYPE_INTERVAL_MS
+from level_bubble import paint_bubble, voice_kind
 from pet_fx import BURROW_TOTAL_S, burrow_frame_index, whitened
 from win_zorder import apply_topmost
 
@@ -208,6 +209,8 @@ class LevelWindow(QWidget):
 
         # 预览用的小花占位框 + 气泡 + 演出(抖/闪白/钻土/飘字/刀光/MISS/血条)
         self._bubble = None  # [text, 剩余秒]
+        self._bubble_typed = 0.0  # 预览气泡已经打出几个字(和真小花的白气泡一样逐字打,速度 = 1000 / TYPE_INTERVAL_MS 字/秒)
+        self._bubble_faces = ["neutral"]  # 这句话的表情(一句里可以换脸,平均摊在打字过程里);打字声按它选
         self._flowey_face = "neutral"
         self._pfx = self._new_pfx()
         self._show_flowey_hp = False
@@ -682,8 +685,37 @@ class LevelWindow(QWidget):
             self.said_line.emit(text, face, pool)
         else:
             t = say_seconds(text)
-            self._bubble = [text, t]
+            self._start_bubble(text, t, face)
             self._wait = ("timer", t)
+
+    def _start_bubble(self, text, seconds, face):
+        """预览里小花开始说一句(白气泡): 从第 0 个字开始逐字打出来。"""
+        self._bubble = [text, seconds]
+        self._bubble_typed = 0.0
+        self._bubble_faces = list(face) if isinstance(face, list) and face else [face if isinstance(face, str) else "neutral"]
+
+    def _bubble_face_at(self, n):
+        """打到第 n 个字时的表情: 一句里有几个表情就把全文平均分成几段(和 DialogueBox 一样: 第 i 个在 total*i/n 处换)。"""
+        faces = self._bubble_faces
+        total = len(self._bubble[0]) if self._bubble else 0
+        idx = 0
+        for i in range(1, len(faces)):
+            if n >= max(1, round(total * i / len(faces))):
+                idx = i
+        return faces[idx]
+
+    def _advance_bubble_typing(self, dt):
+        """预览气泡逐字打字: 每个新字按真桌宠同样的规则响(talk / evil / narr,空格标点和限流由 audio 管)。"""
+        text = self._bubble[0]
+        if self._bubble_typed >= len(text):
+            return
+        before = int(self._bubble_typed)
+        self._bubble_typed = min(float(len(text)), self._bubble_typed + dt * 1000.0 / TYPE_INTERVAL_MS)
+        for k in range(before, int(self._bubble_typed)):
+            face = self._bubble_face_at(k + 1)
+            self._flowey_face = face
+            if self._voice_play is not None and not self._closing:
+                self._voice_play(voice_kind(face, text), text[k])
 
     def say_finished(self):
         """attached 模式:小花把这句说完了(PetWindow 在气泡说完时调)。"""
@@ -1057,7 +1089,7 @@ class LevelWindow(QWidget):
             if self._attached:
                 self.said_line.emit(seg["text"], seg["face"], pool)
             else:
-                self._bubble = [seg["text"], say_seconds(seg["text"])]
+                self._start_bubble(seg["text"], say_seconds(seg["text"]), seg["face"])
             return
 
     def _end_wave(self, data):
@@ -1238,6 +1270,7 @@ class LevelWindow(QWidget):
         self._advance_narr(dt)
         self._advance_wait(dt)
         if self._bubble is not None:
+            self._advance_bubble_typing(dt)
             self._bubble[1] -= dt
             if self._bubble[1] <= 0:
                 self._bubble = None
@@ -1758,8 +1791,10 @@ class LevelWindow(QWidget):
             p.resetTransform()  # 原版式白气泡(白底黑边、侧面正中一个指向小花的尖角),和桌面上的 LevelBubble 同一个画法
             paint_bubble(p, QRectF(bx * SCALE, by * SCALE, bw * SCALE, bh * SCALE).adjusted(1, 1, -1, -1), "left", 2.0)
             p.restore()
+            left = int(self._bubble_typed)  # 逐字打出来: 整句先排好版,字一个一个出现
             for i, line in enumerate(lines):
-                self._text(p, line, bx + 12, by + 19 + i * 14, FS, "#000000")
+                self._text(p, line[:max(0, left)], bx + 12, by + 19 + i * 14, FS, "#000000")
+                left -= len(line)
 
     def _draw_flowey_fx(self, p, x0, y0, w, h):
         pfx = self._pfx
