@@ -2,7 +2,7 @@
 """关卡模式小框(高 70,宽 70 / 100 / 160)里重新摆的招式 -- 纯逻辑,不依赖 Qt。
 
 battle_rules.PATTERN_STARTERS 里的 17 种花样是照 196x172 的大框摆的(出生位置、间距、数量、速度都是那个尺寸下的数)。
-关卡模式的框现在是 70 高的扁框:同样的摆法放进去会挤成一团(比如 fan 的 7 颗间隔 0.16 弧度,在 60 像素远的地方间隙只有 9 像素,
+关卡模式的框现在是 84 高的扁框(第 6 轮 70 高,第 7 轮放大两成;下面各招式注释里的数是按 70 高推的,旋钮已按 1.2 倍放大):同样的摆法放进去会挤成一团(比如 fan 的 7 颗间隔 0.16 弧度,在 60 像素远的地方间隙只有 9 像素,
 比红心还窄)。这里按框重新摆,原则:优先减数量、改间距、让出生点离红心近一点,不把红心变小(颗粒按 level_data.LEVEL_TUNE["pellet_size"]
 略微缩小)。每个招式的旋钮都在 level_data.LEVEL_TUNE 里;Battle(tune=LEVEL_TUNE) 时 start_pattern 优先用这里的版本,
 tune 为空(无尽模式)时 battle_rules 里原来的版本一个数字都没动。
@@ -20,7 +20,7 @@ import battle_rules as br
 def _start_rain(bt):
     T = bt.tune["rain"]
     b = bt.arena
-    n = bt.count(max(1, int(round(T["n"] * (b.w - 12) / 88.0))))
+    n = bt.count(T["n"])
     slot = (b.w - 12) / float(n)
     xs = [b.x + 6 + (i + 0.5) * slot + bt.rnd(-0.2, 0.2) * slot for i in range(n)]
     bt.rng.shuffle(xs)

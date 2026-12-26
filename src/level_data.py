@@ -114,24 +114,24 @@ FLOWEY_FLIRT_CHANCE = 0.5
 # ★ BOX_H 在这里改: 改了会同时影响 框的高度(叙述框和出招框)、窗口高度(LH 在 level_window 里按 BOX_BOTTOM 推出来)、
 #   所有出招框的大小(第 6 轮起招式是按 70 高重新摆的:LEVEL_TUNE 里的数,改高度要重新看每个招式)、攻击条垂直居中的位置、
 #   ACT/ITEM 子菜单的位置、叙述每页行数(level_window.NARR_LINES)、发射点(SPEAKER_ORIGIN 是框顶上方多少)。
-BOX_H = 70
+BOX_H = 84
 BOX_TOP = 3  # 框顶(白边画在框外面 3 像素,所以白边正好贴着窗口最上沿)
 BOX_BOTTOM = BOX_TOP + BOX_H
 BOX_CX = 160
 TEXT_W = 288  # 叙述框宽(满宽长方形)
-WAVE_W = 100  # 出招框默认宽(没有特别规定宽度的招式用它)
+WAVE_W = 120  # 出招框默认宽(没有特别规定宽度的招式用它)
 TEXT_BOX = (BOX_CX - TEXT_W // 2, BOX_TOP, TEXT_W, BOX_H)
-ARENA_BOX = (BOX_CX - WAVE_W // 2, BOX_TOP, WAVE_W, BOX_H)  # = (110, 3, 100, 70):出招框(默认形状)
+ARENA_BOX = (BOX_CX - WAVE_W // 2, BOX_TOP, WAVE_W, BOX_H)  # = (100, 3, 120, 84):出招框(默认形状)
 # 发射点(fan / drift 从这里出): 框顶上方 20 像素。
 # 附着在真小花上时用小花头部的屏幕位置换算,落在框里面才退回它。
 SPEAKER_ORIGIN = (160, BOX_TOP - 20)
 
-# 框随招式变宽窄(第 6 轮): 高度永远是 BOX_H;宽度默认 100,burst / orbit / ring 收成 70(小方块),
-# wall / blueWall / orangeWall / soul 放宽到 160(扁长条)。一波里招式要的宽度不一样时取最宽的。
+# 框随招式变宽窄(第 7 轮把第 6 轮的框放大两成): 高度永远是 BOX_H;宽度默认 120,burst / orbit / ring 收成 84(小方块),
+# wall / blueWall / orangeWall / soul 放宽到 180(扁长条)。一波里招式要的宽度不一样时取最宽的。
 SHAPES_ENABLED = True
 SHAPE_BIG = (WAVE_W, BOX_H)
-SHAPE_SMALL = (70, BOX_H)  # 小方块: burst / orbit / ring
-SHAPE_FLAT = (160, BOX_H)  # 放宽: soul / wall / blueWall / orangeWall
+SHAPE_SMALL = (84, BOX_H)  # 小方块: burst / orbit / ring
+SHAPE_FLAT = (180, BOX_H)  # 放宽: soul / wall / blueWall / orangeWall
 PATTERN_SHAPES = {
     "burst": SHAPE_SMALL, "orbit": SHAPE_SMALL, "ring": SHAPE_SMALL,
     "soul": SHAPE_FLAT, "wall": SHAPE_FLAT, "blueWall": SHAPE_FLAT, "orangeWall": SHAPE_FLAT,
@@ -168,17 +168,17 @@ LEVEL_SPEED_MULT = 1.2
 LEVEL_TUNE = {
     "pellet_size": 0.85,
     "rain": {"n": 4, "gap": 0.22},
-    "ring": {"R": 70, "gap": 4},
+    "ring": {"R": 84, "gap": 4},
     "aimed": {"gap": 0.45, "speed_k": 1.0, "spread": 0.24},
-    "bounce": {"n": 3, "gap": 0.5, "margin": 12, "bounces": 2},
+    "bounce": {"n": 3, "gap": 0.5, "margin": 14, "bounces": 2},
     "fan": {"volleys": 2, "interval": 0.7, "n": 3, "step": 0.38},
-    "wall": {"hole_near": 50},
-    "burst": {"n": 6, "R": 30, "speed_k": 0.9},
+    "wall": {"hole_near": 60},
+    "burst": {"n": 6, "R": 36, "speed_k": 0.9},
     "homing": {"n": 2, "gap": 0.35, "speed_k": 0.7, "home": 1.6},
-    "spiral": {"inset": 14, "n": 8, "gap": 0.2, "step": 0.8},
+    "spiral": {"inset": 17, "n": 8, "gap": 0.2, "step": 0.8},
     "split": {"n": 8},
-    "orbit": {"n": 10, "R": 60, "gap": 4},
-    "boomerang": {"n": 3, "gap": 0.25, "margin": 12},
+    "orbit": {"n": 10, "R": 72, "gap": 4},
+    "boomerang": {"n": 3, "gap": 0.25, "margin": 14},
     "shrink": {"w": 0.6, "h": 1.0},
 }
 

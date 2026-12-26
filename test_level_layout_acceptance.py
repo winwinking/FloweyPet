@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Acceptance tests for 3.6.0 的布局: 窗口贴在桌面小花脚下(附着窗口从上到下只有 框 / LV HP 行 / 四个按钮)。
-第 6 轮(原版扁框): 所有框(叙述框和出招框)同一个高度 BOX_H = 70、顶边紧贴窗口上沿;叙述阶段满宽 288,出招时高度不变、只往中间收窄,
-宽度按招式(默认 100;burst/orbit/ring 70;wall/blueWall/orangeWall/soul 160;一波里取最宽的)。招式在 70 高的框里重新摆过(level_patterns.py)。
+第 6 轮(原版扁框): 所有框(叙述框和出招框)同一个高度 BOX_H = 84、顶边紧贴窗口上沿;叙述阶段满宽 288,出招时高度不变、只往中间收窄,
+宽度按招式(默认 120;burst/orbit/ring 84;wall/blueWall/orangeWall/soul 180;一波里取最宽的)。第 7 轮把第 6 轮的框放大两成。招式在小框里重新摆过(level_patterns.py)。
 预览窗口(没有真小花)上方多一条画真小花图的区域。
 
 Run:  QT_QPA_PLATFORM=offscreen python test_level_layout_acceptance.py
@@ -41,27 +41,29 @@ def check(name, cond, detail=""):
 
 
 # ================================================================ 形状表
-check("BOX_H = 70(所有框同一个高度)、框顶 3(紧贴窗口上沿)、底边 73、水平居中 160", D.BOX_H == 70 and D.BOX_TOP == 3 and D.BOX_BOTTOM == 73 and D.BOX_CX == 160)
-check("默认出招框 100 x BOX_H = ARENA_BOX = (110,3,100,70);叙述框 = 满宽 288 x BOX_H = (16,3,288,70)",
-      D.box_for_shape(D.SHAPE_BIG) == D.ARENA_BOX == (110, 3, 100, 70) and D.TEXT_BOX == (16, 3, 288, 70) and D.SHAPE_BIG == (D.WAVE_W, D.BOX_H) == (100, 70))
+check("BOX_H = 84(所有框同一个高度)、框顶 3(紧贴窗口上沿)、底边 87、水平居中 160", D.BOX_H == 84 and D.BOX_TOP == 3 and D.BOX_BOTTOM == 87 and D.BOX_CX == 160)
+check("默认出招框 120 x BOX_H = ARENA_BOX = (100,3,120,84);叙述框 = 满宽 288 x BOX_H = (16,3,288,84)",
+      D.box_for_shape(D.SHAPE_BIG) == D.ARENA_BOX == (100, 3, 120, 84) and D.TEXT_BOX == (16, 3, 288, 84) and D.SHAPE_BIG == (D.WAVE_W, D.BOX_H) == (120, 84))
 check("叙述框和出招框同一个高度、同一个顶边(变形只改宽度)", D.TEXT_BOX[1] == D.ARENA_BOX[1] and D.TEXT_BOX[3] == D.ARENA_BOX[3] and D.TEXT_BOX[2] > D.ARENA_BOX[2])
-check("叙述框比例照原版 575x140 物理: 288x70 = 4.11,原版 4.11", abs(D.TEXT_BOX[2] / float(D.TEXT_BOX[3]) - 575 / 140.0) < 0.01)
+check("框比第 6 轮放大两成: 高 70 -> 84、默认出招框宽 100 -> 120、小方块 70 -> 84、放宽 160 -> 180(叙述框宽 288 已经满宽,不变)", D.BOX_H == round(70 * 1.2) and D.WAVE_W == 100 * 1.2 and D.SHAPE_SMALL[0] == 84 and D.SHAPE_FLAT[0] == 180 and D.TEXT_W == 288)
 check("SHAPES_ENABLED 打开;PATTERN_SHAPES 表是 7 种招式", D.SHAPES_ENABLED is True and set(D.PATTERN_SHAPES) == {"burst", "orbit", "ring", "soul", "wall", "blueWall", "orangeWall"})
-check("三种宽度: 默认 100、小方块 70(70x70)、放宽 160", D.SHAPE_BIG == (100, 70) and D.SHAPE_SMALL == (70, 70) and D.SHAPE_FLAT == (160, 70))
+check("三种宽度: 默认 120、小方块 84(84x84)、放宽 180", D.SHAPE_BIG == (120, 84) and D.SHAPE_SMALL == (84, 84) and D.SHAPE_FLAT == (180, 84))
 for key in ("burst", "orbit", "ring"):
-    check("%s 收成 70 宽的小方块" % key, D.wave_shape([key]) == D.SHAPE_SMALL and D.wave_box([key]) == (125, 3, 70, 70))
+    check("%s 收成 84 宽的小方块" % key, D.wave_shape([key]) == D.SHAPE_SMALL and D.wave_box([key]) == (118, 3, 84, 84))
 for key in ("soul", "wall", "blueWall", "orangeWall"):
-    check("%s 放宽到 160" % key, D.wave_shape([key]) == D.SHAPE_FLAT and D.wave_box([key]) == (80, 3, 160, 70))
+    check("%s 放宽到 180" % key, D.wave_shape([key]) == D.SHAPE_FLAT and D.wave_box([key]) == (70, 3, 180, 84))
 others = [p.key for p in br.PAT if p.key not in D.PATTERN_SHAPES]
-check("其它招式(%s)和 heal / healDrop / drift 用默认 100 宽" % ",".join(others),
+check("其它招式(%s)和 heal / healDrop / drift 用默认 120 宽" % ",".join(others),
       all(D.wave_shape([k]) == D.SHAPE_BIG for k in others + ["heal", "healDrop", "drift"]) and len(others) == 10)
-check("一波里招式要的宽度不一样时取最宽的(burst+rain -> 100、burst+wall -> 160、ring+orbit -> 70、wall+rain -> 160)",
-      D.wave_shape(["burst", "rain"]) == (100, 70) and D.wave_shape(["burst", "wall"]) == (160, 70) and D.wave_shape(["ring", "orbit"]) == (70, 70) and D.wave_shape(["wall", "rain"]) == (160, 70))
-check("没有招式时取默认 100", D.wave_shape([]) == D.SHAPE_BIG)
+check("一波里招式要的宽度不一样时取最宽的(burst+rain -> 120、burst+wall -> 180、ring+orbit -> 84、wall+rain -> 180)",
+      D.wave_shape(["burst", "rain"]) == (120, 84) and D.wave_shape(["burst", "wall"]) == (180, 84) and D.wave_shape(["ring", "orbit"]) == (84, 84) and D.wave_shape(["wall", "rain"]) == (180, 84))
+check("没有招式时取默认 120", D.wave_shape([]) == D.SHAPE_BIG)
 check("开关关掉(enabled=False)所有招式都是默认框", all(D.wave_box([k], enabled=False) == D.ARENA_BOX for k in ("burst", "wall", "ring", "rain")))
 for shape in (D.SHAPE_BIG, D.SHAPE_SMALL, D.SHAPE_FLAT):
     x, y, w, h = D.box_for_shape(shape)
-    check("形状 %s: 顶边 3 / 底边 73 都固定、水平居中、在窗口里" % (shape,), (y, y + h) == (3, 73) and x + w / 2.0 == 160 and x >= 0 and x + w <= 320)
+    check("形状 %s: 顶边 3 / 底边 87 都固定、水平居中、在窗口里" % (shape,), (y, y + h) == (3, 87) and x + w / 2.0 == 160 and x >= 0 and x + w <= 320)
+
+check("叙述每页 4 行(框高 84 放得下:第 4 行基线 by+63,下面还留 20 像素)", lw.NARR_LINES == 4 and D.BOX_H - (18 + 3 * 15) >= 20)
 
 # ================================================================ 计划里带形状
 seen = {}
@@ -75,9 +77,9 @@ for lvl in (1, 2, 3):
             seen.setdefault(D.wave_shape(plan.kinds), set()).update(plan.kinds)
             if plan.arena_box != D.wave_box(plan.kinds):
                 bad.append((lvl, ph, plan.kinds))
-            if plan.arena_box[1] != 3 or plan.arena_box[3] != 70:
+            if plan.arena_box[1] != 3 or plan.arena_box[3] != 84:
                 bad.append(("高度变了", lvl, ph, plan.kinds))
-check("三关三阶段 24 个种子: 每一波的 plan.arena_box == wave_box(kinds),而且顶边 3、高 70 都没变", not bad, str(bad[:3]))
+check("三关三阶段 24 个种子: 每一波的 plan.arena_box == wave_box(kinds),而且顶边 3、高 84 都没变", not bad, str(bad[:3]))
 check("三种宽度在排出来的波里都出现过", set(seen) == {D.SHAPE_BIG, D.SHAPE_SMALL, D.SHAPE_FLAT}, str(sorted(seen)))
 st = lr.LevelState(1, seed=1)
 b = lr.make_battle(st.plan_wave(random.Random(1)), random.Random(1))
@@ -85,11 +87,11 @@ check("make_battle 用 plan.arena_box、带 LEVEL_TUNE", tuple(b.arena.base) == 
 st = lr.LevelState(2, seed=1)
 st.jump_to(1, 3)  # 第 2 关第一阶段第 3 回合 = burst
 p = st.plan_wave(random.Random(1))
-check("第 2 关第一阶段第 3 回合(burst)是 70 宽的小方块", p.kinds == ["burst"] and p.arena_box == D.box_for_shape(D.SHAPE_SMALL) == (125, 3, 70, 70))
+check("第 2 关第一阶段第 3 回合(burst)是 84 宽的小方块", p.kinds == ["burst"] and p.arena_box == D.box_for_shape(D.SHAPE_SMALL) == (118, 3, 84, 84))
 st = lr.LevelState(3, seed=1)
 st.jump_to(1, 1)  # 第 3 关第一阶段第 1 回合 = orangeWall
 p = st.plan_wave(random.Random(1))
-check("第 3 关第一阶段第 1 回合(orangeWall)放宽到 160", p.kinds == ["orangeWall"] and p.arena_box == D.box_for_shape(D.SHAPE_FLAT) == (80, 3, 160, 70))
+check("第 3 关第一阶段第 1 回合(orangeWall)放宽到 180", p.kinds == ["orangeWall"] and p.arena_box == D.box_for_shape(D.SHAPE_FLAT) == (70, 3, 180, 84))
 combo_ok = True
 combo_w = []
 for r in range(1, 9):
@@ -99,10 +101,10 @@ for r in range(1, 9):
     kinds = {k for _, k in D.L3_COMBO[r - 1]}  # 直接从连招脚本里取这一回合有哪些招式
     want = max(D.PATTERN_SHAPES.get(k, D.SHAPE_BIG)[0] for k in kinds)
     combo_w.append(want)
-    combo_ok = combo_ok and pl.arena_box == D.box_for_shape((want, 70))
+    combo_ok = combo_ok and pl.arena_box == D.box_for_shape((want, 84))
 check("第 3 关连招每回合: 框宽 = 这一回合里招式要的最宽", combo_ok, str(combo_w))
 
-# ================================================================ 招式放进 70 高的框里都正常(原来的摆法和关卡重摆的都验)
+# ================================================================ 招式放进 84 高的框里都正常(原来的摆法和关卡重摆的都验)
 for tune_name, tune in (("原摆法", None), ("关卡重摆", D.LEVEL_TUNE)):
     for p in br.PAT:
         box = D.wave_box([p.key])
@@ -153,7 +155,7 @@ for key in D.LEVEL_TUNE:
                     if d < 9.0:
                         crowd.append((key, sd, round(d, 1)))
 check("重摆的招式: 一起飞的邻居颗粒中心距离都 >= 9 像素(不糊成一团)", not crowd, str(crowd[:4]))
-# wall 的洞: 横着扫(沿框高 70)只有 5 排,洞还留得出;竖着扫(宽 160)13 列,洞在红心附近
+# wall 的洞: 横着扫(沿框高 84)只有 6 排,洞还留得出;竖着扫(宽 180)15 列,洞在红心附近
 holes_ok = True
 near_ok = True
 for sd in range(1, 40):
@@ -170,7 +172,7 @@ for sd in range(1, 40):
         if tune is not None and vertical:
             hole_mid = [(a2 + b2) / 2.0 for a2, b2 in zip(span, span[1:]) if b2 - a2 > 30][0]
             near_ok = near_ok and abs(hole_mid - bb.soul.x) <= D.LEVEL_TUNE["wall"]["hole_near"] + 14
-check("wall 在 70 高 / 160 宽的框里: 每个种子都留得出 3 颗宽(36px)的洞", holes_ok)
+check("wall 在 84 高 / 180 宽的框里: 每个种子都留得出 3 颗宽(36px)的洞", holes_ok)
 check("wall 竖着扫(重摆):洞在红心左右 hole_near 像素以内,红心来得及躲进去", near_ok)
 b = br.Battle("normal", seed=2, director=br.Director(), god=True, arena_box=D.wave_box(["soul"]), endless=False, tune=D.LEVEL_TUNE)
 b.start()
@@ -184,7 +186,7 @@ top = ground
 for _ in range(60):
     b.step(1 / 60.0)
     top = min(top, b.soul.y)
-check("soul 放进 70 高的框: 蓝心能跳起来(比两颗叠着的贴地颗粒还高),不会顶到框顶", ground - top >= 17 and top >= b.arena.y + br.HEART_HALF_H - 1e-6, str(ground - top))
+check("soul 放进 84 高的框: 蓝心能跳起来(比两颗叠着的贴地颗粒还高),不会顶到框顶", ground - top >= 17 and top >= b.arena.y + br.HEART_HALF_H - 1e-6, str(ground - top))
 
 # ================================================================ 窗口里框变形
 def make_win(**kw):
@@ -196,7 +198,7 @@ def make_win(**kw):
 
 
 w = make_win(attached=True)
-check("附着窗口: 高 LH*2 = 262、没有预览那一条(_oy=0);LH = 框底 73 + 58 = 131", (w.height(), w._oy) == (lw.LH * 2, 0) and lw.LH == 131 == D.BOX_BOTTOM + 58)
+check("附着窗口: 高 LH*2 = 290、没有预览那一条(_oy=0);LH = 框底 87 + 58 = 145", (w.height(), w._oy) == (lw.LH * 2, 0) and lw.LH == 145 == D.BOX_BOTTOM + 58)
 check("布局: 框顶紧贴窗口上沿(框顶 3、白边在 0..3)、HP 行在框下面、按钮在 HP 行下面、全在窗口里", lw.ARENA_BOX[1] == 3 and lw.STATUS_Y > D.BOX_BOTTOM and lw.BTN_PHYS_Y > lw.STATUS_Y * 2 and lw.BTN_PHYS_Y + 44 <= lw.LH * 2)
 _im = w.render_frame()
 check("窗口最上面一行就是框的白边(上面没有空出一截黑)", all(_im.pixelColor(x, 0).red() == 255 for x in range(40, 280, 8)) and _im.pixelColor(160, 0).green() == 255)
@@ -208,9 +210,9 @@ for _ in range(400):
 w.close()
 
 pv = make_win()
-check("预览窗口: 上方多 112 的区域(_oy=112)、高 (131+112)*2", (pv._oy, pv.height()) == (lw.PREVIEW_TOP, (lw.LH + lw.PREVIEW_TOP) * 2))
+check("预览窗口: 上方多 112 的区域(_oy=112)、高 (145+112)*2", (pv._oy, pv.height()) == (lw.PREVIEW_TOP, (lw.LH + lw.PREVIEW_TOP) * 2))
 img = pv.render_frame()
-check("预览窗口画面 = 640 x 486,小花图画在最上面那条里", (img.width(), img.height()) == (640, 486) and any(img.pixelColor(x, y).alpha() and img.pixelColor(x, y).red() > 0
+check("预览窗口画面 = 640 x 514,小花图画在最上面那条里", (img.width(), img.height()) == (640, 514) and any(img.pixelColor(x, y).alpha() and img.pixelColor(x, y).red() > 0
       for x in range(lw.FLOWEY_BOX[0] * 2, (lw.FLOWEY_BOX[0] + lw.FLOWEY_BOX[2]) * 2, 3) for y in range(lw.FLOWEY_BOX[1] * 2, (lw.FLOWEY_BOX[1] + lw.FLOWEY_BOX[3]) * 2, 3)))
 _cols = [x for x in range(0, 2 * (lw.BUBBLE_PREVIEW_X - 8)) if any(img.pixelColor(x, y).red() + img.pixelColor(x, y).green() + img.pixelColor(x, y).blue() > 30 for y in range(0, lw.PREVIEW_TOP * 2, 2))]
 check("预览窗口上面画的小花: 身体(有颜色的像素左右边界中点)在框的正中间(逻辑 160 = 物理 320,误差 <= 1)", _cols and abs((_cols[0] + _cols[-1] + 1) / 2.0 - 320) <= 1.0, str((_cols[0], _cols[-1]) if _cols else None))
@@ -232,17 +234,17 @@ w.morph_to(D.ARENA_BOX)
 for _ in range(120):
     w.advance(1 / 60.0)
     rects.append(w.arena_rect)
-check("文本框 -> 出招框: 每一帧 y=3、h=70 都不变(顶边底边不动),只有宽度在变(288 -> 100),始终水平居中",
-      all(abs(r[1] - 3) < 1e-6 and abs(r[3] - 70) < 1e-6 and abs(r[0] + r[2] / 2.0 - 160) < 1e-6 for r in rects) and rects[0][2] > rects[-1][2] and abs(rects[-1][2] - 100) < 1e-6,
+check("文本框 -> 出招框: 每一帧 y=3、h=84 都不变(顶边底边不动),只有宽度在变(288 -> 120),始终水平居中",
+      all(abs(r[1] - 3) < 1e-6 and abs(r[3] - 84) < 1e-6 and abs(r[0] + r[2] / 2.0 - 160) < 1e-6 for r in rects) and rects[0][2] > rects[-1][2] and abs(rects[-1][2] - 120) < 1e-6,
       str((rects[0], rects[-1])))
-check("到位: 出招框 (110,3,100,70)", [round(v) for v in w.arena_rect] == [110, 3, 100, 70], str(w.arena_rect))
+check("到位: 出招框 (100,3,120,84)", [round(v) for v in w.arena_rect] == [100, 3, 120, 84], str(w.arena_rect))
 w.morph_to(lw.TEXT_BOX)
 rects = []
 for _ in range(120):
     w.advance(1 / 60.0)
     rects.append(w.arena_rect)
-check("出完展开回满宽扁长方形 (16,3,288,70),展开过程里也只有宽度在变", [round(v) for v in w.arena_rect] == [16, 3, 288, 70]
-      and all(abs(r[1] - 3) < 1e-6 and abs(r[3] - 70) < 1e-6 for r in rects))
+check("出完展开回满宽扁长方形 (16,3,288,84),展开过程里也只有宽度在变", [round(v) for v in w.arena_rect] == [16, 3, 288, 84]
+      and all(abs(r[1] - 3) < 1e-6 and abs(r[3] - 84) < 1e-6 for r in rects))
 img = w.render_frame()
 check("叙述框画面: 白边上沿贴着窗口最上面、满宽扁长方形(左右白边在 x=13..16 和 304..307)", img.pixelColor(100, 0).red() == 255 and img.pixelColor(14 * 2, 40 * 2).red() == 255 and img.pixelColor(305 * 2, 40 * 2).red() == 255)
 w.close()
@@ -259,9 +261,9 @@ for _ in range(60 * 30):
         w2._sel = 3
         w2._activate_button(3)  # MERCY 拒绝 -> 用掉回合 -> 小花出手
     w2.advance(1 / 60.0)
-check("第 2 关第一阶段第 3 回合(burst): 开波时窗口的框是 70 宽的小方块,Battle 的框也是", w2.mode == lw.MODE_WAVE and [round(v) for v in w2._battle.arena.rect()] == [125, 3, 70, 70], str(w2.mode))
+check("第 2 关第一阶段第 3 回合(burst): 开波时窗口的框是 84 宽的小方块,Battle 的框也是", w2.mode == lw.MODE_WAVE and [round(v) for v in w2._battle.arena.rect()] == [118, 3, 84, 84], str(w2.mode))
 img = w2.render_frame()
-check("小方块框的白边画在窗口里(左边白边的位置是白色)", img.pixelColor((125 - 2) * 2, 40 * 2).red() == 255 and img.pixelColor((125 - 6) * 2, 40 * 2).red() == 0)
+check("小方块框的白边画在窗口里(左边白边的位置是白色)", img.pixelColor((118 - 2) * 2, 40 * 2).red() == 255 and img.pixelColor((118 - 6) * 2, 40 * 2).red() == 0)
 w2.close()
 
 
@@ -286,7 +288,7 @@ check("叙述文字在框内左上(第一行在框上部、文字像素都在框
 wm._sel = 1
 wm._activate_button(1)
 rr = wm._row_rects()
-check("ACT 子菜单的行在框内左上(三行都在 70 高的文本框里)", rr and all(r.x() >= bx and r.right() <= bx + bw and r.y() >= by and r.bottom() <= by + bh for r in rr), str(rr))
+check("ACT 子菜单的行在框内左上(三行都在 84 高的文本框里)", rr and all(r.x() >= bx and r.right() <= bx + bw and r.y() >= by and r.bottom() <= by + bh for r in rr), str(rr))
 wm.close()
 wb = lw.LevelWindow(level=1, progress=pr, god=True, seed=1, attached=True, lines=LevelLines(pools=_pools), assets=level_assets.LevelAssets(), battle_assets=BattleAssets())
 wb.start()
