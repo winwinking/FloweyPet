@@ -36,6 +36,8 @@ from api_settings_panel import ApiSettingsPanel
 import battle_rules
 from battle_lines import BattleLines, to_segments
 from battle_window import BattleWindow
+from level_lines import LevelLines
+from level_window import LevelWindow
 from pet_fx import PetFx
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
@@ -135,14 +137,16 @@ def _battle_visible(pet):
     (tests) that lacks the attribute -- or has a MagicMock auto-attribute
     there -- simply counts as "no battle" (the isinstance check)."""
     win = getattr(pet, "_battle_win", None)
-    return isinstance(win, BattleWindow) and win.isVisible()
+    return isinstance(win, (BattleWindow, LevelWindow)) and win.isVisible()
 
 
 def _close_battle(pet):
     """Closes the battle window if there is one (lock / hide / quit) -- also
     one that was created but is not on screen yet."""
     win = getattr(pet, "_battle_win", None)
-    if isinstance(win, BattleWindow):
+    if isinstance(win, (BattleWindow, LevelWindow)):
+        if isinstance(win, LevelWindow):
+            pet._level_silent_close = True  # 锁定/隐身/退出逼着关的:关窗以后不说 after_* (那几个动作自己有台词)
         win.close()
     fx = getattr(pet, "_fx", None)
     if isinstance(fx, PetFx):
@@ -226,6 +230,8 @@ class PetWindow(QWidget):
         self._api_panel = None  # the 「API 设置」 panel, created by _open_api_settings; only ever one open
         self._battle_win = None  # the 战斗 window (battle_window.BattleWindow); only ever one
         self._battle_lines = None  # battle_lines.BattleLines, loaded on the first line spoken
+        self._level_lines = None  # level_lines.LevelLines, loaded on first use (关卡台词 dialogues_levels.json)
+        self._level_silent_close = False
         self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
@@ -589,6 +595,11 @@ class PetWindow(QWidget):
         # now gets to schedule the next stage. Must run before anything
         # below reacts to this same finish.
         self.arbiter.on_bubble_finished()
+        if cat == "level_say":
+            # 关卡窗口在等小花把这一段说完:下一轮事件循环再叫它(这一轮先让 dm 腾出来,下一段才排得上)
+            win = getattr(self, "_battle_win", None)
+            if isinstance(win, LevelWindow):
+                QTimer.singleShot(0, win.say_finished)
         if cat in CHASE_POPUP_BUTTONS:
             # Report BEFORE dm.on_finished() so the controller's reaction
             # line lands in the queue and plays the moment the box frees up.
@@ -1753,9 +1764,73 @@ class PetWindow(QWidget):
             self.config["battle_difficulty"] = difficulty
             self.save_config(self.config)
 
+    def _get_level_lines(self):
+        lines = getattr(self, "_level_lines", None)
+        if not isinstance(lines, LevelLines):  # also replaces a MagicMock auto-attribute on a test stand-in
+            lines = LevelLines()
+            self._level_lines = lines
+        return lines
+
+    @_guarded_menu_action("时间线")
+    def _open_level(self):
+        """主菜单 -> 战斗 -> 时间线(关卡模式)。和 _open_battle 共用同一个槽位 pet._battle_win:同一时间只有一个战斗窗口,
+        已经开着任何一个(躲颗粒或时间线)就只拉到前面。不在小花离开/隐身/锁定时开。"""
+        self._close_active_popup()
+        if self._pending_quit or self._locked or not self.isVisible():
+            return
+        self.stats.record_interaction()
+        win = self._battle_win
+        if win is None:
+            self._level_silent_close = False
+            win = LevelWindow(
+                entry="auto", progress=self.stats.level_progress(), always_on_top=self._always_on_top, attached=True,
+                lines=self._get_level_lines(),
+                sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
+                ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,
+            )
+            win.said_line.connect(self._on_level_said_line)
+            win.fx.connect(self._fx.play)
+            win.progress_changed.connect(self.stats.save)  # 存档改了就立即写盘
+            win.closed.connect(self._on_battle_closed)
+            self._battle_win = win
+            self._position_battle_window()
+            self._reschedule_afk_timers()
+            self.stats.record_activity()
+        win.open_and_focus()
+
+    def _on_level_said_line(self, text, face, pool):
+        """关卡窗口要小花说一段话(attached 模式)。一般的话排队(PRI_CHAT),说完回调 say_finished();
+        弹幕中途被打中的 hit 不等说完:小花正忙就丢,不忙就马上说(PRI_CLICK)。"""
+        if self._pending_quit:
+            return
+        segments = [{"text": text, "face": face}]
+        if pool == "hit":
+            if self.dm.busy:
+                return
+            self.dm.speak("level_hit", segments, priority=PRI_CLICK)
+            return
+        self.dm.speak("level_say", segments, priority=PRI_CHAT)
+
+    def _say_level_after_close(self, win):
+        """关窗以后桌面上的小花说的话(win 已经关了):刚通关 after_win(解锁了新关再接 unlock_next);game over 画面关的
+        after_death;腻了结局之后 after_bored;打到一半关的 after_quit;其它(时间线画面、教学关里关)不说。"""
+        if self._pending_quit or getattr(self, "_level_silent_close", False) is True:
+            return
+        reason = win.close_reason()
+        pools = {"win": ["after_win"] + (["unlock_next"] if win.unlocked_new else []), "death": ["after_death"],
+                 "bored": ["after_bored"], "quit": ["after_quit"]}.get(reason, [])
+        lines = self._get_level_lines()
+        for pool in pools:
+            segments = lines.segments(pool)
+            if segments:
+                self.dm.speak("level_" + pool, segments, priority=PRI_CHAT)
+
     def _on_battle_closed(self):
         win = self._battle_win
         self._battle_win = None
+        if isinstance(win, LevelWindow):
+            self._say_level_after_close(win)
+        self._level_silent_close = False
         if win is not None:
             QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
         self.audio.release_battle_sounds()  # the window's closeEvent already cut any music off

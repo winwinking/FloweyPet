@@ -31,6 +31,7 @@ import level_rules as lr
 import level_save
 import level_tutorial
 from battle_assets import BattleAssets
+from battle_window import BattleWindow
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
 from level_lines import LevelLines, is_narration
@@ -201,6 +202,7 @@ class LevelWindow(QWidget):
 
         # 教学关:不为 None = 正在教学(值是当前这一波:level_tutorial.PELLET1 / PELLET2 / RING)
         self._tut = None
+        self._unlocked_new = 0  # 这次通关新解锁的关号(0 = 没有新解锁),关窗以后小花说 unlock_next 用
         self._hp_override = None  # 不为 None 时 HP 行显示它(教学关被撞:台词说到一半血条才归零)
         self._after_dying = None  # 碎心动画放完之后做什么(None = game over 画面)
 
@@ -716,7 +718,7 @@ class LevelWindow(QWidget):
     def _choose_mercy(self):
         out = self.ls.mercy()
         if out.end == "clear":
-            self.progress.record_clear(self.ls.level)
+            self._unlocked_new = self.progress.record_clear(self.ls.level)
             self._save()
             self._play_outcome(out, self._enter_clear)
             return
@@ -896,6 +898,47 @@ class LevelWindow(QWidget):
             self.unsetCursor()
 
     _speaker_origin = D.SPEAKER_ORIGIN
+
+    @property
+    def speaker_origin(self):
+        return self._speaker_origin
+
+    def screen_to_logic(self, gx, gy):
+        """屏幕坐标 -> 画布的逻辑坐标(320x300)。"""
+        return (gx - self.x()) * W / float(max(1, self.width())), (gy - self.y()) * H / float(max(1, self.height()))
+
+    def set_speaker_from_screen(self, gx, gy):
+        """用小花在屏幕上的位置设发射点(窗口必须已经摆好位置)。先换算、再夹到打得到弹幕框的范围(沿"框中心 -> 发射点"
+        射线收);算出来落在弹幕框里面(小花恰好在窗口里框的位置)就用 SPEAKER_ORIGIN(框顶上方),免得颗粒从框里冒出来。
+        只影响之后新放的一波。返回最终的逻辑坐标。"""
+        lx, ly = self.screen_to_logic(gx, gy)
+        ox, oy = BattleWindow.clamp_speaker_origin(lx, ly, arena=ARENA_BOX)
+        ax, ay, aw, ah = ARENA_BOX
+        if ax <= ox <= ax + aw and ay <= oy <= ay + ah:
+            ox, oy = D.SPEAKER_ORIGIN
+        self._speaker_origin = (float(ox), float(oy))
+        return self._speaker_origin
+
+    @property
+    def unlocked_new(self):
+        return self._unlocked_new
+
+    def close_reason(self):
+        """关窗这一刻的状况,决定关窗以后桌面上的小花说哪句(PetWindow 在 closed 之后问):
+        "win" 刚通关(在通关画面关的);"death" 在 game over 画面关的;"bored" 腻了结局之后关的;
+        "quit" 打到一半关的(存档里这次挑战还没结束);None = 其它(在时间线画面关、教学关里关)都不说。"""
+        if self._tut is not None or self.mode == MODE_TIMELINE:
+            return None
+        k = self._rows_kind
+        if self.mode == MODE_END and k == "clear":
+            return "win"
+        if self.mode == MODE_OVER and k == "over":
+            return "death"
+        if self.mode == MODE_END and k == "bored":
+            return "bored"
+        if self.progress.run_level > 0:
+            return "quit"
+        return None
 
     def _advance_wave(self, dt):
         b = self._battle
