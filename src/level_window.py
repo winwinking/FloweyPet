@@ -1737,6 +1737,26 @@ class LevelWindow(QWidget):
             _PREVIEW_SPRITES["s"] = s
         return s
 
+    # ------------------------------------------------------------ 窗口里的小花 <-> 桌面真小花对位
+    FEET_Y = FLOWEY_BOX[1] + FLOWEY_BOX[3]  # 窗口里小花脚底的 y(逻辑坐标;小花图的底边 = 地面)
+
+    def flowey_anchor_screen(self):
+        """窗口里画的那朵小花此刻在屏幕上的位置: (身体水平中心, 脚底) 的屏幕坐标。身体中心 = 框的中心 BOX_CX(见 _flowey_x0f),
+        所以只和窗口位置、窗口缩放有关,换表情 / 抖动不影响。"""
+        return (self.x() + D.BOX_CX * self.width() / float(W),
+                self.y() + self.FEET_Y * self.height() / float(max(1, self._canvas_h())))
+
+    def move_flowey_to(self, cx, feet_y, avail=None):
+        """把窗口摆到"窗口里的小花正好落在屏幕上的 (cx, feet_y)"(像小花没动、他身后一下子变黑);放不下就夹回 avail(屏幕可用区域,
+        QRect)里,这时小花会跟着偏一点。返回最终窗口左上角。"""
+        x = int(round(cx - D.BOX_CX * self.width() / float(W)))
+        y = int(round(feet_y - self.FEET_Y * self.height() / float(max(1, self._canvas_h()))))
+        if avail is not None:
+            x = max(avail.left(), min(x, avail.right() + 1 - self.width()))
+            y = max(avail.top(), min(y, avail.bottom() + 1 - self.height()))
+        self.move(x, y)
+        return x, y
+
     def _flowey_x0f(self):
         """预览里小花图的左边(逻辑坐标,浮点): 让小花身体的水平中心(neutral 那一帧里有颜色的像素的左右边界中点)正好落在框的
         中心 BOX_CX。进窗口时算一次,之后固定(换表情 / 钻土 / 抖动都不改它)。"""

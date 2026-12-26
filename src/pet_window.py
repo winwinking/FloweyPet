@@ -234,6 +234,7 @@ class PetWindow(QWidget):
         self._level_lines = None  # level_lines.LevelLines, loaded on first use (关卡台词 dialogues_levels.json)
         self._level_saved_pos = None  # 打开关卡模式时为了给窗口腾地方把小花挪走了,这里记着原来的位置(关窗后挪回去)
         self._level_silent_close = False
+        self._level_pet_hidden = False  # 关卡窗口开着时真小花藏起来了(见 _hide_pet_for_level)
         self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
@@ -975,6 +976,8 @@ class PetWindow(QWidget):
             return  # inside the 0.5s debounce cooldown: state frozen, ignored
         self.stats.record_interaction()
         self._close_active_popup()
+        if getattr(self, "_level_pet_hidden", False):
+            _close_battle(self)  # 关卡窗口开着、真小花藏在里面: 先关窗(真小花回到原位),再按"隐身"处理
         if self.isVisible():
             _close_chat(self)
             _close_api_panel(self)
@@ -1734,8 +1737,7 @@ class PetWindow(QWidget):
         if win is None:
             return
         if isinstance(win, LevelWindow):
-            self._position_level_window()  # 关卡模式不是摆在小花旁边,是贴在小花脚下
-            return
+            return  # 第 8 轮: 关卡窗口是整块黑窗口(预览那套布局),小花藏在里面;不再跟着小花摆位
         margin = self.config.get("bubble_screen_margin", 8)
         gap = GAP_ABOVE_PET
         pet_rect = QRect(self.x(), self.y(), self.width(), self.height())
@@ -1796,28 +1798,71 @@ class PetWindow(QWidget):
         """主菜单 -> 战斗 -> 时间线(关卡模式)。和 _open_battle 共用同一个槽位 pet._battle_win:同一时间只有一个战斗窗口,
         已经开着任何一个(躲颗粒或时间线)就只拉到前面。不在小花离开/隐身/锁定时开。"""
         self._close_active_popup()
-        if self._pending_quit or self._locked or not self.isVisible():
+        if self._pending_quit or self._locked or not (self.isVisible() or self._level_pet_hidden):
             return
         self.stats.record_interaction()
         win = self._battle_win
         if win is None:
             self._level_silent_close = False
             win = LevelWindow(
-                entry="auto", progress=self.stats.level_progress(), always_on_top=self._always_on_top, attached=True,
+                entry="auto", progress=self.stats.level_progress(), always_on_top=self._always_on_top, attached=False,
                 lines=self._get_level_lines(),
                 sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
                 ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,
                 voice_play=self.audio.play_level_voice,
             )
-            win.said_line.connect(self._on_level_said_line)
-            win.fx.connect(self._fx.play)
             win.progress_changed.connect(self.stats.save)  # 存档改了就立即写盘
             win.closed.connect(self._on_battle_closed)
             self._battle_win = win
-            self._position_battle_window()
             self._reschedule_afk_timers()
             self.stats.record_activity()
+            # 第 8 轮: 和预览一模一样的整块黑窗口(小花 / 白气泡 / 抖闪钻土飘字都在窗口里画)。同一帧里: 窗口摆到"窗口里的小花
+            # 正好落在桌面真小花的位置"、显示窗口、藏起真小花 -> 看起来小花没动,他身后一下子变黑。
+            QTimer.singleShot(0, lambda w=win: self._begin_level(w))
+            return
         win.open_and_focus()
+
+    def _screen_avail_at(self, x, y):
+        from undertale_ui import screen_available_rect
+
+        return screen_available_rect(int(x), int(y), 1, 1)
+
+    def _begin_level(self, win):
+        """打开关卡窗口(见 _open_level)。窗口还在、没被关掉才做。"""
+        if self._battle_win is not win or not isinstance(win, LevelWindow) or getattr(win, "_closing", False):
+            return
+        cx = self.x() + self._level_body_cx()
+        feet = self.y() + self.height()
+        win.move_flowey_to(cx, feet, self._screen_avail_at(cx, self.y() + self.height() / 2))
+        win._open_now()  # 显示 + 开场脚本;和下面藏小花在同一个事件循环里
+        self._hide_pet_for_level()
+
+    def _hide_pet_for_level(self):
+        """真小花藏起来(像钻进窗口里了): 不说话、不响应点击 / 闲聊 / AFK(战斗中拦掉的那些照旧拦,靠 is_battling)。不是"隐身":
+        不动 _pending_hide / arbiter,关窗时原样回来。"""
+        self._level_pet_hidden = True
+        self.dialogue_box.stop_immediately()
+        self.dm.cut_off()
+        self.level_bubble.stop_immediately()
+        self.setVisible(False)
+
+    def _show_pet_after_level(self, win):
+        """关窗: 真小花出现在窗口里那朵小花此刻所在的屏幕位置(窗口被拖走了小花就留在新位置),直接显示、不播出土动画(原地不动)。"""
+        if not getattr(self, "_level_pet_hidden", False):
+            return
+        self._level_pet_hidden = False
+        if isinstance(win, LevelWindow):
+            ax, ay = win.flowey_anchor_screen()
+            avail = self._screen_avail_at(ax, ay - 10)
+            nx = int(round(ax - self._level_body_cx()))
+            ny = int(round(ay - self.height()))
+            nx = max(avail.left(), min(nx, avail.right() + 1 - self.width()))
+            ny = max(avail.top(), min(ny, avail.bottom() + 1 - self.height()))
+            self.move(nx, ny)
+        self.setVisible(True)
+        self._position_dialogue_box()
+        if not self._dragging:
+            self._enter_idle()
 
     def _level_body_cx(self):
         """小花身体的水平中心(PetWindow 内坐标,浮点): neutral 那一帧里非透明像素左右边界的中点。进关卡时算一次、之后固定
@@ -1933,15 +1978,8 @@ class PetWindow(QWidget):
         fx = getattr(self, "_fx", None)
         if isinstance(fx, PetFx):
             fx.reset()  # 先收演出(抖到一半的话它会把小花归位到抖之前的位置),再挪回原位
-        saved = getattr(self, "_level_saved_pos", None)
-        if isinstance(saved, tuple):  # 打开关卡模式时把小花挪开过: 挪回原位
-            self._level_saved_pos = None
-            self.move(*saved)
-            self._position_dialogue_box()
         if isinstance(win, LevelWindow):
-            self.level_bubble.stop_immediately()  # 关窗时气泡还在说的话收掉(小花表情回到待机)
-            if self.state == State.TALKING and not self._dragging and not self.dialogue_box.isVisible():
-                self._enter_idle()
+            self._show_pet_after_level(win)  # 先让真小花回到窗口里那朵小花的位置,再说关窗以后的话
             self._say_level_after_close(win)
         self._level_silent_close = False
         if win is not None:

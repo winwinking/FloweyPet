@@ -62,7 +62,7 @@ class _Audio:
 
 
 METHODS = (
-    "_position_level_window", "_level_body_cx", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
+    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -98,6 +98,8 @@ def make_pet(x=310, y=200, w=BASE_W, h=BASE_H, progress=None):
     pet._current_category = None
     pet.state = "idle"
     pet.isVisible.return_value = True
+    pet.setVisible.side_effect = lambda v: setattr(pet.isVisible, "return_value", bool(v))
+    pet._level_pet_hidden = False
     pet.pomodoro_display.isVisible.return_value = False
     pet.x.return_value, pet.y.return_value = x, y
     pet.width.return_value, pet.height.return_value = w, h
@@ -161,7 +163,7 @@ check("创建后、显示前 is_battling() 还是 False", pet.is_battling() is F
 pump()
 win = pet._battle_win
 check("事件循环转过之后窗口显示、is_battling() 为 True", win.isVisible() and pet.is_battling() is True)
-check("窗口是附着模式、Tool 窗口不是 Popup", win.attached is True and win.windowType() == Qt.WindowType.Tool)
+check("窗口是预览那套整块黑窗口布局(不是贴脚下的附着模式)、Tool 窗口不是 Popup", win.attached is False and win._oy == lw.PREVIEW_TOP and win.windowType() == Qt.WindowType.Tool)
 check("存档来自 stats.level_progress()(同一个对象,写盘改的就是 stats 里那份)", win.progress is pet.stats.level_progress.return_value)
 check("进时间线画面(教学做完、解锁第 1 关)", win.mode == lw.MODE_TIMELINE, win.mode)
 check("点'时间线'算一次交互、关掉当前菜单弹窗", pet.stats.record_interaction.call_count == 1 and pet._close_active_popup.called)
@@ -272,7 +274,7 @@ try:
     keeper._tick()
     ws = [w for w, _ in recorded]
     check("TopmostKeeper 清单含关卡窗口(置顶)", win in ws and all(on for _, on in recorded))
-    check("z 序: 关卡窗口排在小花本体前面(小花盖在它上面)", ws.index(win) < ws.index(pet))
+    check("真小花藏着(窗口开着时 isVisible 为假): 不在置顶清单里,不会被保活拉出来", pet not in ws)
     pet.dialogue_box.isVisible = lambda: True
     recorded.clear()
     keeper._tick()
@@ -304,48 +306,41 @@ MARGIN = 8
 
 pet = make_pet(900, 300, 180, 212)
 win = open_level(pet)
-check("窗口上沿贴着小花的脚(窗口 y = 小花 y + 小花高)、水平居中对齐小花", win.y() == 300 + 212 and win.x() + win.width() // 2 == 900 + 90, str(rect_of(win)))
-check("窗口不再有上面那块空地: 附着窗口高 = LH(151)x2 = 302、宽 640", (win.width(), win.height()) == (640, lw.LH * 2) and lw.LH * 2 == 302)
-check("放得下时不挪小花(move 没被调用)", not pet.move.called and pet._level_saved_pos is None)
+PW, PH = 180, 212
+ax, ay = win.flowey_anchor_screen()
+check("第 8 轮: 窗口摆到'窗口里的小花正好落在桌面真小花的位置'(身体中心 x、脚底 y,误差 <= 1 像素)",
+      abs(ax - (900 + PW / 2.0)) <= 1.0 and abs(ay - (300 + PH)) <= 1.0, "%s %s" % (win.flowey_anchor_screen(), rect_of(win)))
+check("窗口是预览那套整块黑窗口: 默认大小 640 x (LH + 112) * 2", (win.width(), win.height()) == (640, (lw.LH + lw.PREVIEW_TOP) * 2) and win._oy == lw.PREVIEW_TOP)
+check("真小花藏起来了(setVisible(False)),还记着'因为关卡藏的'", pet.isVisible() is False and pet._level_pet_hidden is True)
+check("藏起来时他不说话: 对话框收掉、dm 被打断、白气泡收掉", pet.dm.cut_off.called and not pet.dialogue_box.isVisible() and not pet.level_bubble.isVisible())
+check("藏起来期间 is_battling() 仍为 True(战斗中拦掉的闲聊 / AFK / 点击 / 拖动 / 右键照旧拦)", pet.is_battling() is True)
+check("不挪真小花(只藏),也不再记 _level_saved_pos", not pet.move.called and pet._level_saved_pos is None)
 ox, oy = win.speaker_origin
-check("发射点 = 小花头部的位置换算(在窗口上方、框外面): x 对着小花、y 在框顶上方", abs(ox - 160.0) < 1.0 and oy < D.ARENA_BOX[1] and abs(oy - (300 + 212 * 0.35 - 512) / 2.0) < 1.0, str(win.speaker_origin))
-a, b, c, d = D.ARENA_BOX
-check("发射点不在弹幕框里面", not (a <= ox <= a + c and b <= oy <= b + d))
-bad = rect_of(win).intersects(QRect(pet.x(), pet.y(), pet.width(), pet.height())) and overlap(rect_of(win), QRect(pet.x(), pet.y(), pet.width(), pet.height()))
-check("窗口不压小花(只是贴着脚)", not bad)
-close_win(pet)
-check("关窗后没挪过小花,所以也不用挪回去", not pet.move.called)
-
-# 小花离屏幕底边太近: 先把小花往上挪,关窗后挪回原位
-pet = make_pet(900, 800, 180, 212)
-win = open_level(pet)
-want_y = BIG.bottom() + 1 - MARGIN - lw.LH * 2 - 212
-check("小花离底边太近放不下窗口: 先把小花往上挪到放得下的地方(窗口贴着脚、整个在屏内)", pet.move.call_args.args == (900, want_y) and pet._level_saved_pos == (900, 800), str(pet.move.call_args))
-check("挪完以后窗口贴着挪过的小花的脚、整个在屏内", win.y() == want_y + 212 and win.y() + win.height() <= BIG.bottom() + 1 - MARGIN, str(rect_of(win)))
+check("发射点 = 窗口里小花图的头(和预览一样,在框外面)", not (D.ARENA_BOX[0] <= ox <= D.ARENA_BOX[0] + D.ARENA_BOX[2] and D.ARENA_BOX[1] <= oy <= D.ARENA_BOX[1] + D.ARENA_BOX[3]), str(win.speaker_origin))
+check("白气泡 / 演出走窗口里的(没连桌面气泡、没连 PetFx): said_line / fx 信号没有接收者", win.receivers(win.said_line) == 0 and win.receivers(win.fx) == 0)
+check("说话声接 audio.play_level_voice", win._voice_play == pet.audio.play_level_voice)
+# 关窗: 真小花出现在窗口里那朵小花此刻所在的屏幕位置
 pet.move.reset_mock()
 close_win(pet)
-check("关窗后把小花挪回原位(900, 800)", pet.move.call_args.args == (900, 800) and pet._level_saved_pos is None, str(pet.move.call_args))
-
-# 离侧边太近
-for x_pet, label, want_x in ((0, "左边", None), (1740, "右边", None)):
-    pet = make_pet(x_pet, 300, 180, 212)
-    win = open_level(pet)
-    moved = pet.move.call_args.args if pet.move.called else None
-    cx_ok = moved is not None and (moved[0] + 90 - 320 >= MARGIN) and (moved[0] + 90 + 320 <= BIG.right() + 1 - MARGIN)
-    check("小花离屏幕%s太近放不下窗口: 先把小花往里挪,窗口整个在屏内、还是贴着脚居中" % label, cx_ok and BIG.contains(rect_of(win)) and win.x() + 320 == moved[0] + 90, "%s %s" % (moved, rect_of(win)))
-    pet.move.reset_mock()
-    close_win(pet)
-    check("关窗后挪回原位(%d, 300)" % x_pet, pet.move.call_args.args == (x_pet, 300))
-
-# 换大小: 重新对齐(小花变大变小,窗口跟着贴脚)
+check("关窗: 真小花直接显示(没动的话原地不动)、不再是'藏起来'", pet.isVisible() is True and pet._level_pet_hidden is False)
+check("关窗: 真小花出现在窗口里那朵小花的位置(窗口没拖过 = 原来的位置 900, 300)", pet.move.call_args is not None and tuple(pet.move.call_args.args) == (900, 300), str(pet.move.call_args))
+# 窗口被拖到别处再关: 小花留在新位置
 pet = make_pet(900, 300, 180, 212)
 win = open_level(pet)
-pet.width.return_value, pet.height.return_value = 90, 106
-pet._position_battle_window()
-check("小花换了大小: 窗口重新贴到新的脚下、水平重新居中", win.y() == 300 + 106 and win.x() + win.width() // 2 == 900 + 45, str(rect_of(win)))
+win.move(win.x() + 200, win.y() - 100)
+nax, nay = win.flowey_anchor_screen()
+pet.move.reset_mock()
 close_win(pet)
+check("窗口被拖走了: 关窗后真小花出现在新位置(窗口里小花的位置)", tuple(pet.move.call_args.args) == (int(round(nax - 90)), int(round(nay - 212))), "%s %s" % (pet.move.call_args, (nax, nay)))
+# 放不下: 小花靠屏幕底边 / 侧边 -> 窗口夹回屏内(小花跟着偏一点可以接受),关窗时小花出现在窗口里小花的位置(同样夹在屏内)
+for (x_pet, y_pet, label) in ((900, 900, "底边"), (0, 300, "左边"), (1740, 300, "右边"), (900, 0, "上边")):
+    pet = make_pet(x_pet, y_pet, 180, 212)
+    win = open_level(pet)
+    check("小花靠屏幕%s: 窗口夹回屏幕内" % label, BIG.contains(rect_of(win)), str(rect_of(win)))
+    close_win(pet)
+    check("小花靠屏幕%s: 关窗后真小花整个在屏内" % label, BIG.contains(QRect(*pet.move.call_args.args, 180, 212)), str(pet.move.call_args))
 
-# 小花要站在框的正中间: 框的水平中心对准小花身体(非透明像素左右边界的中点),不是桌宠窗口矩形的中心
+# 小花要站在框的正中间: 窗口里的小花对准真小花的身体(非透明像素左右边界的中点),不是桌宠窗口矩形的中心
 from PyQt6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
 
 
@@ -361,25 +356,18 @@ def lopsided(cx_lo, cx_hi, w=180, h=212):
 
 for lo_, hi_ in ((30, 90), (100, 170)):
     pet = make_pet(900, 300, 180, 212)
-    frames = {"neutral": lopsided(lo_, hi_), "evil": lopsided(0, 180)}  # 别的表情的图宽差很多: 框不能跟着晃
+    frames = {"neutral": lopsided(lo_, hi_), "evil": lopsided(0, 180)}
     pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f.get(name, f["neutral"])
     want_c = (lo_ + hi_) / 2.0
     check("身体中心 = neutral 那一帧非透明像素左右边界的中点(%d)" % want_c, abs(pet._level_body_cx() - want_c) < 1e-6, str(pet._level_body_cx()))
     win = open_level(pet)
-    check("框的水平中心对准小花身体中心(窗口中心 = 屏幕上小花身体中心),不是桌宠窗口矩形的中心", abs((win.x() + win.width() / 2.0) - (900 + want_c)) <= 1.0, "%s want %s" % (rect_of(win), 900 + want_c))
-    pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f["evil"]
-    pet._position_battle_window()
-    check("换表情(图的宽度差很多)以后框不动: 中心还是进关卡时算的那个", abs((win.x() + win.width() / 2.0) - (900 + want_c)) <= 1.0 and abs(pet._level_body_cx() - want_c) < 1e-6)
+    ax, ay = win.flowey_anchor_screen()
+    check("窗口里小花的身体中心对准真小花的身体中心(屏幕 x = %d),不是桌宠窗口矩形的中心" % (900 + want_c), abs(ax - (900 + want_c)) <= 1.0, "%s" % (ax,))
     close_win(pet)
-pet = make_pet(0, 300, 180, 212)
-frames = {"neutral": lopsided(30, 90)}
-pet.sprites.get_face.side_effect = lambda name, idx=0, f=frames: f["neutral"]
-win = open_level(pet)
-moved = pet.move.call_args.args if pet.move.called else None
-check("小花放不下要挪开: 挪完也按身体中心对齐(窗口中心 = 新位置 + 身体中心)", moved is not None and abs((win.x() + win.width() / 2.0) - (moved[0] + 60)) <= 1.0, "%s %s" % (moved, rect_of(win)))
-close_win(pet)
+    check("关窗: 真小花的身体中心回到窗口里小花的位置", abs(pet.move.call_args.args[0] + want_c - ax) <= 1.0, str(pet.move.call_args))
 undertale_ui.screen_available_rect = _orig_screen
 
+a, b, c, d = D.ARENA_BOX
 # 窗口自己的发射点换算: 小花刚好在框里 -> 退回 SPEAKER_ORIGIN
 win = LevelWindow(progress=new_progress(), attached=True)
 win.move(100, 100)
@@ -394,101 +382,20 @@ pv = LevelWindow(progress=new_progress())
 check("预览窗口(没有真小花)的发射点 = 预览里小花图的头(在弹幕框外、夹到打得到框的范围)", not (a <= pv.speaker_origin[0] <= a + c and b <= pv.speaker_origin[1] <= b + d), str(pv.speaker_origin))
 pv.close()
 
-# ===================================================================== 6 说话(白色对话气泡) / 说完回调 / hit
+# ===================================================================== 6 说话 / 演出: 第 8 轮起都在窗口里画
+# (桌面白气泡 LevelBubble / PetFx 桌面演出代码还在,但 PetWindow 不再为关卡窗口调用它们;下面验"确实没调用")
 pet = make_pet()
 win = open_level(pet)
 pet.dm.speak.reset_mock()
-win.said_line.emit("你好呀", "smile", "open_first_lv1")
-bub = pet.level_bubble
-check("said_line -> 白色气泡说这一段(不走黑色对话框/dm)", bub.isVisible() and not pet.dm.speak.called and not pet.dialogue_box.isVisible())
-check("这一段说完要叫窗口的 say_finished(等着)", pet._level_bubble_waiting is True)
-check("气泡带着窗口给的文字和表情: 第一段表情交给小花(on_segment_face 被叫到)", bub._segments == [{"text": "你好呀", "face": "smile"}])
-for _ in range(40):
-    app.processEvents()
-    bub._tick() if bub._typing_timer.isActive() else None
-check("气泡里在打字(沿用 DialogueBox 的打字机)", bub._revealed > 0 or bub._full_page_text != "")
-win.said_line.emit("别动!", ["grin", "evil"], "turn_narr_p1")
-check("表情是列表时原样交出去(老格式),新的一段替换旧的", bub._segments == [{"text": "别动!", "face": ["grin", "evil"]}])
-bub.stop_immediately()
-pet._level_bubble_waiting = False
-pet.dm.busy = True
-win.said_line.emit("哎呀被打中了", "evil", "hit")
-check("弹幕中途 hit: 小花正忙(dm 忙)就丢", not bub.isVisible())
-pet.dm.busy = False
-win.said_line.emit("哎呀被打中了", "evil", "hit")
-check("不忙时 hit 马上用气泡说,不等说完(waiting=False)", bub.isVisible() and pet._level_bubble_waiting is False)
-win.said_line.emit("又被打中", "evil", "hit")
-check("气泡正在说话时再来 hit: 丢掉(不打断正在说的)", bub._segments == [{"text": "哎呀被打中了", "face": "evil"}])
-bub.stop_immediately()
-pet._pending_quit = True
-win.said_line.emit("x", "neutral", "open_first_lv1")
-check("退出锁定时不说", not bub.isVisible())
-pet._pending_quit = False
-
-# 说完回调: 气泡 finished -> 窗口的 say_finished()
-win._wait = "say"
-win._steps = []
-win._then = lambda: None
-pet._level_bubble_waiting = True
-pet._on_level_bubble_finished()
-pump()
-check("小花把这一段说完(气泡 finished) -> 窗口的 say_finished() 被叫到(等待结束)", win._wait is None)
-check("说完之后 waiting 复位", pet._level_bubble_waiting is False)
-win._wait = "say"
-pet._level_bubble_waiting = False
-pet._on_level_bubble_finished()
-pump()
-check("hit(waiting=False)说完不会去叫 say_finished", win._wait == "say")
-pet2 = make_pet()
-pet2._level_bubble_waiting = True
-pet2._on_level_bubble_finished()
-pump()
-check("没有关卡窗口时气泡说完不报错", pet2._battle_win is None)
-check("(黑框)DialogueBox 的 finished 不再管关卡台词(level_say 类别没了)", "level_say" not in (ROOT / "src" / "pet_window.py").read_text(encoding="utf-8"))
+win._start_bubble("你好呀", 3.0, "smile")
+check("小花说话在窗口里的白气泡里(窗口自己有 _bubble),桌面白气泡 / 黑框 / dm 都不动", win._bubble is not None and not pet.level_bubble.isVisible() and not pet.dialogue_box.isVisible() and not pet.dm.speak.called)
+win.fx.emit("shake", ())
+check("演出信号没有接 PetFx(抖闪钻土飘字都是窗口里画)", not pet._fx.play.called)
 close_win(pet)
 
-# 外观 / 摆位
-pet = make_pet(900, 300, 180, 212)
-undertale_ui.screen_available_rect = lambda *a, **k: BIG
-win = open_level(pet)
-win.said_line.emit("你好呀", "smile", "open_first_lv1")
-bub = pet.level_bubble
-rect_b = rect_of(bub)
-pet_rect = QRect(pet.x(), pet.y(), pet.width(), pet.height())
-check("气泡摆在小花旁边: 不挡小花、不挡关卡窗口、在屏内", not overlap(rect_b, pet_rect) and not overlap(rect_b, rect_of(win)) and BIG.contains(rect_b), "%s %s %s" % (rect_b, pet_rect, rect_of(win)))
-side = bub.tail_side
-check("尖角朝着小花(气泡在右边 -> 尖角在左;在左边 -> 尖角在右)", (side == "left" and rect_b.x() > pet_rect.x()) or (side == "right" and rect_b.x() < pet_rect.x()), side)
-img = bub.grab().toImage()
-body = bub.body_rect()
-cx, cy = int(body.x() + body.width() / 2), int(body.y() + body.height() - 8)
-c = img.pixelColor(cx, cy)
-check("白底(气泡主体里没字的地方是白色)", (c.red(), c.green(), c.blue()) == (255, 255, 255), str((c.red(), c.green(), c.blue())))
-c2 = img.pixelColor(int(body.x() + 1), int(body.y() + body.height() / 2))
-check("黑边(主体最外一圈是黑色)", (c2.red(), c2.green(), c2.blue()) == (0, 0, 0), str((c2.red(), c2.green(), c2.blue())))
-tail_x = 2 if side == "left" else bub.width() - 3
-ct = img.pixelColor(tail_x, int(body.y() + body.height() / 2))
-check("尖角伸到主体外面(尖角那一侧的窗口边缘正中有颜色)", ct.alpha() > 0)
-ct2 = img.pixelColor(tail_x, 3)
-check("尖角只在正中一小块(同一侧的最上角是透明的)", ct2.alpha() == 0)
-check("气泡窗口是 Tool、无边框、不拿焦点、置顶跟随", bub.windowType() == Qt.WindowType.Tool and bool(bub.windowFlags() & Qt.WindowType.FramelessWindowHint)
-      and bool(bub.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus) and bub.is_pinned() is True)
-pet.arbiter.begin_feature.return_value = True
-close_win(pet)
-close_win(pet)
-undertale_ui.screen_available_rect = _orig_screen
-
-# 兜底:窗口的兜底时间 = say_seconds(text) + 3
-win = LevelWindow(progress=new_progress(), attached=True, lines=level_lines.LevelLines(pools={"open_first_lv1": [{"text": "你好呀", "face": "smile"}]}))
-win._speak("你好呀", "smile", "open_first_lv1")
-check("attached 兜底: 说完信号一直不来,按 say_seconds(text)+3 继续", abs(win._say_failsafe - (lw.say_seconds("你好呀") + 3.0)) < 1e-9)
-win.close()
-
-# ===================================================================== 7 演出信号 / 存档写盘
+# ===================================================================== 7 存档写盘
 pet = make_pet()
 win = open_level(pet)
-win.fx.emit("shake", ())
-win.fx.emit("damage", (12,))
-check("fx 信号接到 PetFx.play", pet._fx.play.call_args_list[-2].args == ("shake", ()) and pet._fx.play.call_args_list[-1].args == ("damage", (12,)), str(pet._fx.play.call_args_list))
 pet.stats.save.reset_mock()
 win.progress_changed.emit()
 check("progress_changed -> stats.save()(存档立刻写盘)", pet.stats.save.call_count == 1)
