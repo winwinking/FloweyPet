@@ -355,7 +355,20 @@ for i in range(4):
     p = s.plan_wave(random.Random(i))
     greens.append(p.green)
     s.finish_wave(1, s.hp)
-check("第三阶段每波混一组绿颗粒(heal/healDrop 轮流,先 healDrop),不看血量", greens == ["healDrop", "heal", "healDrop", "heal"], str(greens))
+check("第三阶段每波混一组绿颗粒(一律是不带护卫的 healDrop),不看血量", greens == ["healDrop"] * 4, str(greens))
+_all_green = set()
+for _lvl in (1, 2, 3):
+    for _ph in (1, 2, 3):
+        for _hp in (1, 40):
+            _s = lr.LevelState(_lvl, seed=_lvl)
+            _s.jump_to(_ph, 1)
+            _s.hp = min(_hp, _s.max_hp)
+            for _ in range(6):
+                _p = _s.plan_wave(random.Random(_))
+                _all_green.add(_p.green)
+                _all_green.update(c[1] for c in _p.cues if c[1] in ("heal", "healDrop"))
+                _s.finish_wave(1, _s.hp)
+check("关卡模式里出现过的绿颗粒花样只有 healDrop(没有带三颗白色护卫的 heal)", _all_green <= {None, "healDrop"} and "healDrop" in _all_green, str(_all_green))
 s = fresh(1)
 to_phase(s, 3)
 ts = []

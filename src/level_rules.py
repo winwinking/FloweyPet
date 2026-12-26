@@ -477,11 +477,11 @@ class LevelState(object):
             t = round(timing_rng.uniform(0.5, max(0.5, duration - 1.7)), 2)
             cues.append((t, "aimed"))
         extra_aimed = self.threat_extra
-        # 绿颗粒:第三阶段每波一组(heal / healDrop 轮流);低血(出手前 HP ≤25%)且上一波没混过 -> 一组 healDrop
+        # 绿颗粒:一律是不带护卫的 healDrop(剧情上是小花"手滑漏给你的",不该有护卫;带护卫的 heal 花样关卡模式不用)。
+        # 第三阶段每波一组;低血(出手前 HP ≤25%)且上一波没混过 -> 一组
         green = None
         if phase == PHASE_3:
-            green = br.HEAL_ORDER[self.heal_turn % len(br.HEAL_ORDER)]
-            self.heal_turn += 1
+            green = "healDrop"
         elif self.lowhp and not self.last_wave_green:
             green = "healDrop"
         if green:
