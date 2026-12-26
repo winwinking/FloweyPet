@@ -474,9 +474,13 @@ class DialogueBox(QWidget):
             _, next_face = self._face_switch_points.pop(0)
             if self.on_segment_face:
                 self.on_segment_face(next_face)
+        self._type_sound(ch)
+        self.update()
+
+    def _type_sound(self, ch):
+        """打出一个字时的声音。平时的黑框: 变脸的段(evil/creepy)不响(开头已经放了笑声),别的每个字响一下;LevelBubble 重写。"""
         if not self._silent_segment:
             self.audio.play_blip_for_char(ch)
-        self.update()
 
     # ---------------------------------------------------------------- confirm
     def _show_confirm_bar(self, options):

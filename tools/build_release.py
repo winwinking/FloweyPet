@@ -42,6 +42,9 @@ REQUIRED = [
     "assets/battle/soul/heart.png",
     "assets/battle/pellet.png",
     "assets/level/gameover.png",
+    "assets/level/sound/snd_floweytalk1.wav",
+    "assets/level/sound/snd_floweytalk2.wav",
+    "assets/level/sound/snd_txt2.wav",
     "assets/sounds/battle/hurt.wav",
 ]
 FORBIDDEN_NAMES = {"config.json", "stats.json", "migration.json", "api_key.txt"}

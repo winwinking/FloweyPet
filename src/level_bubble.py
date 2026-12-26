@@ -55,10 +55,41 @@ def paint_bubble(painter, body, tail_side, unit):
     painter.restore()
 
 
+# 变脸以后的表情(撕破脸之后的那一组): 说话换另一种声音(snd_floweytalk2)。别的表情(neutral / smile / wink / calm / frown / smirk /
+# grin / serious / worry ...)用平时的声音(snd_floweytalk1)。按 dialogues_levels.json 里实际出现的表情分的组。
+EVIL_VOICE_FACES = frozenset({"evil", "creepy", "maniac", "really_angry", "angry", "gritted_teeth", "sneaky_grin"})
+
+
+def voice_kind(face, text):
+    """这一句话打字时用哪种声音: * 开头的叙述句 -> "narr";变脸以后的表情 -> "evil";其它 -> "talk"。"""
+    if (text or "").lstrip().startswith("*"):
+        return "narr"
+    return "evil" if face in EVIL_VOICE_FACES else "talk"
+
+
 class LevelBubble(DialogueBox):
     def __init__(self, *args, **kwargs):
         self._tail_side = "left"  # 尖角在气泡的哪一侧(朝着小花):气泡在小花右边 -> "left"
+        self._cur_face = "neutral"  # 此刻说话用的表情(段开头 / 段里换表情时更新),决定打字声
         super().__init__(*args, **kwargs)
+
+    def start(self, segments, on_segment_face, *args, **kwargs):
+        def track(face):
+            self._cur_face = face
+            if on_segment_face:
+                on_segment_face(face)
+
+        super().start(segments, track, *args, **kwargs)
+
+    def _type_sound(self, ch):
+        """小花说话: 每打出一个字响一下(空格和标点不响、太快限流都在 audio 里);变脸的段也照样出声(不像平时的黑框那样静音)。"""
+        try:
+            text = self._segments[self._seg_idx].get("text", "")
+        except (AttributeError, IndexError, TypeError):
+            text = ""
+        play = getattr(self.audio, "play_level_voice", None)
+        if play is not None:
+            play(voice_kind(self._cur_face, text), ch)
 
     # --------------------------------------------------------------- sizing
     def reconfigure(self, pet_width_px, font_scale, pet_scale=1.0, min_font_px=None):

@@ -140,13 +140,14 @@ class LevelWindow(QWidget):
 
     def __init__(self, level=1, scale=2, god=False, seed=None, always_on_top=True, assets=None, battle_assets=None,
                  parent=None, attached=False, sfx_play=None, sfx_stop=None, lines=None, ui_move=None,
-                 ui_select=None, state=None, counters=None, progress=None, entry="level"):
+                 ui_select=None, state=None, counters=None, progress=None, entry="level", voice_play=None):
         self._pin = always_on_top
         self._attached = bool(attached)
         self._oy = 0 if self._attached else PREVIEW_TOP  # 预览模式窗口上方多出来的高度(逻辑像素)
         self._draw_oy = 0.0  # 此刻画图用的竖直偏移(render_frame 里按画面设,_text / _phys_image 读它)
         self._sfx_play = sfx_play
         self._sfx_stop = sfx_stop
+        self._voice_play = voice_play  # callable(kind, ch): 叙述框每打出一个字响一下("narr")
         self._ui_move = ui_move
         self._ui_select = ui_select
         super().__init__(parent, self._window_flags())
@@ -1258,7 +1259,12 @@ class LevelWindow(QWidget):
         if self._morphing():
             return  # 框还在变形,字等它到位再打
         if self._narr_pages and not self._narr_complete():
-            self._narr_shown = min(float(len(self._narr_pages[self._narr_page])), self._narr_shown + NARR_CPS * dt)
+            before = int(self._narr_shown)
+            page = self._narr_pages[self._narr_page]
+            self._narr_shown = min(float(len(page)), self._narr_shown + NARR_CPS * dt)
+            if self._voice_play is not None and not self._closing:
+                for ch in page[before:int(self._narr_shown)]:
+                    self._voice_play("narr", ch)  # 叙述打字声: 空格 / 标点不响、限流都在 audio 里
 
     def _advance_wait(self, dt):
         w = self._wait

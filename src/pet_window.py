@@ -1807,6 +1807,7 @@ class PetWindow(QWidget):
                 lines=self._get_level_lines(),
                 sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
                 ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,
+                voice_play=self.audio.play_level_voice,
             )
             win.said_line.connect(self._on_level_said_line)
             win.fx.connect(self._fx.play)

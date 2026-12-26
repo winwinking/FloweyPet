@@ -58,7 +58,7 @@ import wave
 
 import audio_log
 from error_log import log_exception, log_message
-from paths import BATTLE_SOUNDS_DIR, SFX_DIR, SOUNDS_DIR
+from paths import BATTLE_SOUNDS_DIR, LEVEL_SOUNDS_DIR, SFX_DIR, SOUNDS_DIR
 
 _SKIP_BLIP_CHARS = set(
     "。，、；：！？…—·,.;:!?~ \n\t\"'“”‘’()（）*"
@@ -72,6 +72,11 @@ _SKIP_BLIP_CHARS = set(
 BATTLE_SFX_NAMES = ("hurt", "heal", "soul_blue_fall", "heart_crack", "heart_shatter", "gameover", "damage", "slash")
 BATTLE_MUSIC_NAME = "gameover"  # the one long clip stop_battle_music() cuts
 _BATTLE_PREFIX = "battle:"
+# 关卡模式的说话声(照原版): 小花说话的白气泡每打出一个字响一下 -- "talk" 平时的声音(snd_floweytalk1)、"evil" 变脸以后(snd_floweytalk2)、
+# "narr" * 开头的叙述句(snd_txt2)。文件在 assets/level/sound/,缺了就安静不响(不报错、只记一条日志)。
+LEVEL_VOICE_FILES = {"talk": "snd_floweytalk1", "evil": "snd_floweytalk2", "narr": "snd_txt2"}
+LEVEL_VOICE_MIN_GAP_S = 0.045  # 两声之间至少隔这么久(打字比这快时限流,免得糊成一片)
+_LEVEL_PREFIX = "level:"
 
 # Menu blips have their own debounce so rapid-fire hover/scroll events don't
 # stack sound on top of sound.
@@ -317,6 +322,28 @@ class AudioManager:
             return
         self._play(self._battle_key(name))
 
+    # ------------------------------------------------------------ level voices
+    def play_level_voice(self, kind, ch=None):
+        """关卡模式里打出一个字响一下"嘀"。kind 见 LEVEL_VOICE_FILES;ch 是这个字(空格和标点不响,和平时的打字声一样);
+        静音时不响、音量跟着现有的音量;太快的连续打字限流(LEVEL_VOICE_MIN_GAP_S);素材缺了 = 安静不响。"""
+        if self.muted or kind not in LEVEL_VOICE_FILES or (ch is not None and ch in _SKIP_BLIP_CHARS):
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_last_level_voice", -1e9) < LEVEL_VOICE_MIN_GAP_S:
+            return
+        key = _LEVEL_PREFIX + kind
+        if key not in self._voices:
+            path = LEVEL_SOUNDS_DIR / (LEVEL_VOICE_FILES[kind] + ".wav")
+            self._specs[key] = {"path": path, "optional": True, "channel": "level"}
+            if not path.exists():
+                audio_log.log_event(f"level voice: {path.name} 不存在,这种声音安静不响")
+            self._loaded[key] = self._load_wav(path, key, True)
+            self._voices[key] = self._build_voice(key)
+        if self._voices[key] is None:
+            return
+        self._last_level_voice = now
+        self._play(key)
+
     def stop_battle_music(self):
         """Cuts the game-over music off right now (no-op if it was never
         played)."""
@@ -331,7 +358,7 @@ class AudioManager:
     def release_battle_sounds(self):
         """Closes every battle clip's handle and forgets its samples (the
         battle window closed). The next play_battle_sfx() reloads lazily."""
-        for key in [k for k in self._voices if k.startswith(_BATTLE_PREFIX)]:
+        for key in [k for k in self._voices if k.startswith(_BATTLE_PREFIX) or k.startswith(_LEVEL_PREFIX)]:
             voice = self._voices.pop(key)
             if voice is not None:
                 voice.close()
