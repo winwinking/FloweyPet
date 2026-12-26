@@ -153,23 +153,25 @@ check("窗口类型是 Tool(不是 Popup)、Frameless、置顶", win.windowType(
 check("StrongFocus、不带 WindowDoesNotAcceptFocus、关输入法、鼠标跟踪", win.focusPolicy() == Qt.FocusPolicy.StrongFocus
       and not (win.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus) and not win.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled) and win.hasMouseTracking())
 dpr = lw.LevelWindow._screen_dpr()
-check("scale 传 3 也锁定 2: 预览窗口尺寸 = 320 x (LH 236 + 上方小花区域 112) * 2 / dpr", win.scale_px == 2
+check("scale 传 3 也锁定 2: 预览窗口尺寸 = 320 x (LH 233 + 上方小花区域 112) * 2 / dpr", win.scale_px == 2
       and (win.width(), win.height()) == (int(round(640 / dpr)), int(round((lw.LH + lw.PREVIEW_TOP) * 2 / dpr))))
 _att = make(attached=True)
-check("附着在真小花上的窗口: 没有上方那块空地,尺寸 = 320 x LH 236 * 2 / dpr(从上到下只有 框区域 / HP 行 / 按钮)",
+check("附着在真小花上的窗口: 没有上方那块空地,尺寸 = 320 x LH 233 * 2 / dpr(从上到下只有 框 / HP 行 / 按钮,没有上方空地)",
       (_att.width(), _att.height()) == (int(round(640 / dpr)), int(round(lw.LH * 2 / dpr))))
 _att.close()
 img = win.render_frame()
-check("预览窗口画面 QImage = 640 x (236+112)*2 = 640x696 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 696))
+check("预览窗口画面 QImage = 640 x (233+112)*2 = 640x690 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 690))
 check("窗口是固定大小", win.minimumSize() == win.maximumSize())
 check("窗口模块不碰小花本体/音频/统计/配置", not any(m in sys.modules for m in ("pet_window", "audio", "stats", "config", "dialogue_manager")))
 nt = make(always_on_top=False)
 check("always_on_top=False 时不带置顶", not (nt.windowFlags() & Qt.WindowType.WindowStaysOnTopHint))
 nt.close()
-check("框的基准 = D.ARENA_BOX(62,6,196,172);文本框底边和弹幕框底边对齐(都在 178,底边固定、往上长)", lw.ARENA_BOX == (62, 6, 196, 172) and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == 6 + 172 == D.BOX_BOTTOM)
+check("框: 所有框同一个高度 BOX_H=172、顶边紧贴窗口上沿(y=3,白边画在框外 3 像素正好贴着窗口最上沿);叙述框满宽 288、出招框 196,居中",
+      lw.ARENA_BOX == (62, 3, 196, 172) and lw.TEXT_BOX == (16, 3, 288, 172) and lw.ARENA_BOX[1] == lw.TEXT_BOX[1] == D.BOX_TOP == 3
+      and lw.ARENA_BOX[3] == lw.TEXT_BOX[3] == D.BOX_H == 172 and lw.TEXT_BOX[1] + lw.TEXT_BOX[3] == D.BOX_BOTTOM == 175)
 check("文本框宽 288x70 逻辑 = 576x140 物理,放得下 562x128 的攻击条", lw.TEXT_BOX[2] * 2 >= 562 + 2 and lw.TEXT_BOX[3] * 2 >= 128 + 2)
 check("四个按钮在 640 物理宽里等距放得下(右端 < 640、间隔 > 0)", lw.BTN_PHYS_X[-1] + 110 < 640 and all(lw.BTN_PHYS_X[i + 1] - lw.BTN_PHYS_X[i] > 110 for i in range(3)))
-check("按钮不压 HP 行也不出窗口(物理 y 404..446,HP 行基线物理 392,窗口高 472)", lw.BTN_PHYS_Y + 44 <= lw.LH * 2 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y and lw.STATUS_Y > D.BOX_BOTTOM)
+check("按钮不压 HP 行也不出窗口(物理 y 398..440,HP 行基线物理 386,窗口高 466)", lw.BTN_PHYS_Y + 44 <= lw.LH * 2 and lw.STATUS_Y * 2 < lw.BTN_PHYS_Y and lw.STATUS_Y > D.BOX_BOTTOM)
 win.close()
 
 # ===================================================================== 3 开场脚本
@@ -357,9 +359,9 @@ while win._morphing() and t0 < 3.0:
     win.advance(DT)
     t0 += DT
 r = win.arena_rect
-check("变形到弹幕框(62,6,196,172),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [62, 6, 196, 172] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
+check("变形到出招框(62,3,196,172),1.5 秒内到位,回调只触发一次", [round(v) for v in r] == [62, 3, 196, 172] and t0 < 1.5 and done == [1], "%s %.2f" % (r, t0))
 win.advance(DT)
-check("到位后吸附到精确值", win.arena_rect == (62.0, 6.0, 196.0, 172.0) and done == [1])
+check("到位后吸附到精确值", win.arena_rect == (62.0, 3.0, 196.0, 172.0) and done == [1])
 win.morph_to(lw.ARENA_BOX, lambda: done.append(2))
 win.advance(DT)
 check("已经在目标位置: 不再变形", not win._morphing())

@@ -216,7 +216,7 @@ for label, setup in (("退出中", lambda p: setattr(p, "_pending_quit", True)),
     check(f"{label}点'时间线'不开窗口", p2._battle_win is None and p2.is_battling() is False)
 
 # ===================================================================== 2 战斗中小花安静(照搬)
-pet = make_pet(310, 40)  # 窗口贴在小花脚下: 离屏测试屏幕 800x800 里,小花在 y=40 才放得下 212 + 472 的窗口(不用挪小花)
+pet = make_pet(310, 40)  # 窗口贴在小花脚下: 离屏测试屏幕 800x800 里,小花在 y=40 才放得下 212 + 466 的窗口(不用挪小花)
 open_level(pet)
 pet._on_idle_chat_tick()
 check("关卡中随机闲聊不触发", not pet.dm.trigger_idle_random.called)
@@ -305,7 +305,7 @@ MARGIN = 8
 pet = make_pet(900, 300, 180, 212)
 win = open_level(pet)
 check("窗口上沿贴着小花的脚(窗口 y = 小花 y + 小花高)、水平居中对齐小花", win.y() == 300 + 212 and win.x() + win.width() // 2 == 900 + 90, str(rect_of(win)))
-check("窗口不再有上面那块空地: 附着窗口高 = LH(236)x2 = 472、宽 640", (win.width(), win.height()) == (640, 472))
+check("窗口不再有上面那块空地: 附着窗口高 = LH(233)x2 = 466、宽 640", (win.width(), win.height()) == (640, lw.LH * 2) and lw.LH * 2 == 466)
 check("放得下时不挪小花(move 没被调用)", not pet.move.called and pet._level_saved_pos is None)
 ox, oy = win.speaker_origin
 check("发射点 = 小花头部的位置换算(在窗口上方、框外面): x 对着小花、y 在框顶上方", abs(ox - 160.0) < 1.0 and oy < D.ARENA_BOX[1] and abs(oy - (300 + 212 * 0.35 - 512) / 2.0) < 1.0, str(win.speaker_origin))
@@ -319,7 +319,7 @@ check("关窗后没挪过小花,所以也不用挪回去", not pet.move.called)
 # 小花离屏幕底边太近: 先把小花往上挪,关窗后挪回原位
 pet = make_pet(900, 800, 180, 212)
 win = open_level(pet)
-want_y = BIG.bottom() + 1 - MARGIN - 472 - 212
+want_y = BIG.bottom() + 1 - MARGIN - lw.LH * 2 - 212
 check("小花离底边太近放不下窗口: 先把小花往上挪到放得下的地方(窗口贴着脚、整个在屏内)", pet.move.call_args.args == (900, want_y) and pet._level_saved_pos == (900, 800), str(pet.move.call_args))
 check("挪完以后窗口贴着挪过的小花的脚、整个在屏内", win.y() == want_y + 212 and win.y() + win.height() <= BIG.bottom() + 1 - MARGIN, str(rect_of(win)))
 pet.move.reset_mock()
@@ -354,7 +354,7 @@ gy = 100 + (6 + 86) * win.height() / float(lw.LH)
 check("小花位置换算后落在弹幕框里: 发射点退回 SPEAKER_ORIGIN(框顶上方)", win.set_speaker_from_screen(gx, gy) == (float(D.SPEAKER_ORIGIN[0]), float(D.SPEAKER_ORIGIN[1])))
 far = win.set_speaker_from_screen(100 - 5000, 100 + 150)
 check("小花很远: 沿同方向收回到打得到框的范围(框中心 -> 发射点射线)", far[0] < 62 and abs(far[0] - (160 - (98 + 110))) < 1e-6, str(far))
-check("默认发射点(160, -14)在框外", D.SPEAKER_ORIGIN == (160, -14) and win.speaker_origin == far)
+check("默认发射点(160, -17)在框外", D.SPEAKER_ORIGIN == (160, -17) and win.speaker_origin == far)
 win.close()
 pv = LevelWindow(progress=new_progress())
 check("预览窗口(没有真小花)的发射点 = 预览里小花图的头(在弹幕框外、夹到打得到框的范围)", not (a <= pv.speaker_origin[0] <= a + c and b <= pv.speaker_origin[1] <= b + d), str(pv.speaker_origin))

@@ -320,7 +320,7 @@ check("第 4 刀出手前说 fight_warn(前 3 刀不说)", said == [False, False
 win = to_wave()
 b = win._battle
 check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 5.0 and b.director.duration == 5.0)
-check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 大框 62,6,196,172)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (62.0, 6.0, 196.0, 172.0) and b.endless is False
+check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 默认出招框 62,3,196,172)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (62.0, 3.0, 196.0, 172.0) and b.endless is False
       and b.hp == win.ls.hp == 20 and b.max_hp == 20 and b.diff["dmg"] == 3)
 check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85) < 1e-9)
 check("放弹幕: 鼠标指针隐藏", win.cursor().shape() == Qt.CursorShape.BlankCursor)
@@ -333,7 +333,7 @@ check("wave_end 带结算数据: 完美回合(没被打中)", win._last_wave["pe
 check("完美回合: 连续完美数 +1", win.ls.perfect_streak == 1)
 check("回到玩家回合: 光标恢复", win.cursor().shape() != Qt.CursorShape.BlankCursor)
 adv(win, 2.0)
-check("框变回文本框(16,108,288,70)", [round(v) for v in win.arena_rect] == [16, 108, 288, 70], str(win.arena_rect))
+check("框变回文本框(16,3,288,172)", [round(v) for v in win.arena_rect] == [16, 3, 288, 172], str(win.arena_rect))
 win.close()
 
 # 被打中: HP、音效、结算

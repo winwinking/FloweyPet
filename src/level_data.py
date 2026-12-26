@@ -108,16 +108,28 @@ TIRED_AFTER = 3  # 第二阶段回合数超过 最少回合+3 后每回合动摇
 P3_WAITING_ROUNDS = 2  # 第三阶段连续这么多回合没点 MERCY -> phase3_waiting
 FLOWEY_FLIRT_CHANCE = 0.5
 
-# 窗口布局(第 4 轮,原版 Sans / Toriel 式): 关卡窗口贴在桌面小花脚下,从上到下只有"框的区域 / LV HP 行 / 四个按钮"。
-# 框的底边固定在 BOX_BOTTOM,变高时往上长(朝小花那边长);水平居中在 BOX_CX。
-BOX_BOTTOM = 178
+# 窗口布局(第 5 轮,照原版 Froggit / Toriel): 关卡窗口贴在桌面小花脚下,从上到下只有 框 / LV HP 行 / 四个按钮。
+# 所有框(叙述框和出招框)用同一个高度 BOX_H,顶边紧贴窗口上沿(BOX_TOP 是留给白边的一点点边距);叙述阶段是满宽长方形
+# (宽 TEXT_W),出招时高度不变、顶边和底边都不动,只往中间收窄成出招框(宽 WAVE_W),出完再展开。
+# ★ BOX_H 在这里改: 改了会同时影响 框的高度(叙述框和出招框)、窗口高度(LH 在 level_window 里按 BOX_BOTTOM 推出来)、
+#   弹幕框的大小(= 之前验过可躲性的 196 x BOX_H 大框:改了就要重新跑 tools/check_levels.py)、攻击条垂直居中的位置、
+#   ACT/ITEM 子菜单的位置、发射点(SPEAKER_ORIGIN 是框顶上方多少)。
+BOX_H = 172
+BOX_TOP = 3  # 框顶(白边画在框外面 3 像素,所以白边正好贴着窗口最上沿)
+BOX_BOTTOM = BOX_TOP + BOX_H
 BOX_CX = 160
-ARENA_BOX = (62, 6, 196, 172)  # 大框(默认形状):框的最大形状,窗口的框区域按它定高
-# 发射点(fan / drift 从这里出): 框顶上方。附着在真小花上时用小花头部的屏幕位置换算,落在框里面才退回它。
-SPEAKER_ORIGIN = (160, -14)
+TEXT_W = 288  # 叙述框宽(满宽长方形)
+WAVE_W = 196  # 出招框宽
+TEXT_BOX = (BOX_CX - TEXT_W // 2, BOX_TOP, TEXT_W, BOX_H)
+ARENA_BOX = (BOX_CX - WAVE_W // 2, BOX_TOP, WAVE_W, BOX_H)  # = (62, 3, 196, 172):出招框(默认形状)
+# 发射点(fan / drift 从这里出): 框顶上方 20 像素(和第 4 轮验过可躲性时一样:框顶 6、发射点 -14)。
+# 附着在真小花上时用小花头部的屏幕位置换算,落在框里面才退回它。
+SPEAKER_ORIGIN = (160, BOX_TOP - 20)
 
-# 框随招式变形: 只有这几种招式换形状,别的招式一律是大框 ARENA_BOX。一波里的招式要不同形状时取大框。
-SHAPE_BIG = (196, 172)
+# 框随招式变形(第 4 轮做的表): 第 5 轮先不按招式变形状 -- 所有招式都映射到默认框 SHAPE_BIG(等 Jo 定了外观再打开
+# SHAPES_ENABLED,再跑机器人)。表保留在这里。打开以后一波里招式要不同形状时取大框。
+SHAPES_ENABLED = False
+SHAPE_BIG = (WAVE_W, BOX_H)
 SHAPE_SMALL = (120, 120)  # 小方块: burst / orbit / ring
 SHAPE_FLAT = (240, 84)  # 扁长条: soul / wall / blueWall / orangeWall
 PATTERN_SHAPES = {
@@ -132,14 +144,17 @@ def box_for_shape(shape):
     return (BOX_CX - w // 2, BOX_BOTTOM - h, w, h)
 
 
-def wave_shape(kinds):
-    """这一波的框形状: 所有招式的形状一样就用它,不一样(或没有招式)就取大框。"""
+def wave_shape(kinds, enabled=None):
+    """这一波的框形状。SHAPES_ENABLED 关着(现在)时一律是默认框;打开时所有招式的形状一样就用它,不一样(或没有招式)取大框。
+    enabled 参数只给测试用(不改全局开关就能验表)。"""
+    if not (SHAPES_ENABLED if enabled is None else enabled):
+        return SHAPE_BIG
     shapes = {PATTERN_SHAPES.get(k, SHAPE_BIG) for k in kinds}
     return shapes.pop() if len(shapes) == 1 else SHAPE_BIG
 
 
-def wave_box(kinds):
-    return box_for_shape(wave_shape(kinds))
+def wave_box(kinds, enabled=None):
+    return box_for_shape(wave_shape(kinds, enabled))
 
 
 # FIGHT

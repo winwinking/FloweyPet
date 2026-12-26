@@ -67,14 +67,14 @@ HP_LOST = "#c4161c"
 
 # 窗口布局(第 4 轮): 窗口贴在桌面小花脚下,从上到下只有 框的区域 / LV HP 行 / 四个按钮。框的底边固定(BOX_BOTTOM),
 # 变高时往上长。坐标都是"视图坐标"(窗口内容区,左上角 0,0);预览模式(没有真小花)窗口上方多一条 PREVIEW_TOP 高的区域画小花。
-LH = 236  # 窗口内容区高度(逻辑像素): 框区域 6..178、HP 行、按钮 202..223、下边距
+LH = D.BOX_BOTTOM + 58  # 窗口内容区高度(逻辑像素): 框(3..175)、HP 行、按钮、下边距 = 233 -> 466 物理
 PREVIEW_TOP = 112  # 预览模式窗口上方多出来的那一条(画真的小花图 + 白气泡)
 PREVIEW_PET_SCALE = 0.5  # 预览里小花图的大小档(SpriteBank 的 pet_scale): 45x53 逻辑像素,上面留足地方飘伤害数字/MISS/血条
-TEXT_BOX = (16, 108, 288, 70)  # 叙述阶段的宽扁文本框(逻辑坐标);底边 = BOX_BOTTOM(178)
+TEXT_BOX = D.TEXT_BOX  # 叙述框: 满宽 288 x BOX_H 的长方形,框顶紧贴窗口上沿(出招时高度不变,只往中间收窄成 ARENA_BOX)
 ARENA_BOX = D.ARENA_BOX
-STATUS_Y = 196  # LV / HP 行的文字基线(逻辑)
+STATUS_Y = D.BOX_BOTTOM + 18  # LV / HP 行的文字基线(逻辑)
 BTN_PHYS_X = (32, 187, 342, 497)  # 四个按钮左上角(物理像素)
-BTN_PHYS_Y = 404
+BTN_PHYS_Y = (D.BOX_BOTTOM + 24) * 2  # 按钮顶(物理像素)
 BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
