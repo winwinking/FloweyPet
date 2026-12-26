@@ -219,7 +219,10 @@ def _walk(state, action, future, f0, n, aims=()):
     near = 0.0
     for i in range(f0, min(f0 + n, len(frames))):
         nxt = _advance(state, action, frames[i], FRAME)
-        moving = math.hypot(nxt[0] - state[0], nxt[1] - state[1]) / FRAME > br.MOVING_SPEED
+        # 和引擎一致(battle_rules.Soul._update_moving):键盘按着方向键 = 在动,松开立刻不动;蓝心模式(重力)没按键时在空中也算动
+        moving = bool(action[0]) if nxt[4] > 0 else bool(action[0] or action[1])
+        if nxt[4] > 0 and not nxt[3]:
+            moving = True
         state = nxt
         h, m = _touch(state[0], state[1], moving, frames[i])
         hit = hit or h

@@ -46,7 +46,14 @@ HEART_HALF_H = 8  # 网页版是 6
 HIT_RADIUS_BASE = 5.5
 HIT_RADIUS_PER_SIZE = 3
 IFRAME_SECONDS = 1.0
-MOVING_SPEED = 18  # 位移速度(px/s)超过它才算"在动"(蓝/橙颗粒用)
+MOVING_SPEED = 18  # 3.5.0 的"在动"阈值(单个子步的位移速度);3.6.0 起不再用它,见 MOVE_WINDOW_S / MOVE_DIST
+# "在动"(蓝/橙颗粒用)按玩家的操作算:键盘有方向键按着 = 在动(松开立刻不动,没有残余);鼠标模式看最近 MOVE_WINDOW_S 秒
+# 里红心的净位移 >= MOVE_DIST 逻辑像素(吸收手抖:目标抖 1~2px 不算动;也不会因为红心一个子步就追上目标、
+# 同一帧后面的子步位移为 0 而误判成"停了")。3.5.0 是按单个子步位移 / dt > 18px/s 判的,两头都不对。
+# 阈值的理由: 手抖/鼠标回报的来回摆幅一般不超过 4px(±2),净位移比它大一点就够了;5px/0.1s = 50px/s,
+# 真正的躲避移动(红心追鼠标最快 210px/s,键盘 140px/s)远在它上面;窗口 0.1 秒约 6 个子步,足够抹平"追上目标就停一个子步"。
+MOVE_WINDOW_S = 0.1
+MOVE_DIST = 5.0
 HIT_LINE_COOLDOWN = 8.0
 HIT_LINE_CHANCE = 0.5
 
@@ -222,6 +229,9 @@ class Soul(object):
         self.blue_t = 0.0
         self.jump_queued = False
         self.moving = False
+        self._t = 0.0
+        self._trail = []  # [(时刻, x, y)],最近 MOVE_WINDOW_S 秒的位置(鼠标模式判"在动"用)
+        self._had_keys = False
 
     @property
     def blue(self):
@@ -285,7 +295,23 @@ class Soul(object):
                 self.y += ddy / d * st
         self.x = clamp(self.x, b.x + HEART_HALF_W, b.x + b.w - HEART_HALF_W)
         self.y = clamp(self.y, b.y + HEART_HALF_H, b.y + b.h - HEART_HALF_H)
-        self.moving = math.hypot(self.x - px, self.y - py) / dt > MOVING_SPEED
+        self._update_moving(dt, kx, ky)
+
+    def _update_moving(self, dt, kx, ky):
+        self._t += dt
+        keys = bool(kx) if self.blue_t > 0 else bool(kx or ky)  # 蓝心模式上键是"跳",不算移动键
+        if keys:
+            self.moving = True
+            self._trail = []
+        else:
+            if self._had_keys:
+                self._trail = []  # 刚松开键盘: 不留残余,立刻算没动
+            self._trail.append((self._t, self.x, self.y))
+            while len(self._trail) > 1 and self._trail[1][0] <= self._t - MOVE_WINDOW_S:
+                self._trail.pop(0)
+            t0, x0, y0 = self._trail[0]
+            self.moving = math.hypot(self.x - x0, self.y - y0) >= MOVE_DIST
+        self._had_keys = keys
 
 
 # ------------------------------------------------------------------ 导演
