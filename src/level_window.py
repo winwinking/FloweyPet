@@ -116,6 +116,7 @@ KEY_RIGHT = (Qt.Key.Key_Right, Qt.Key.Key_D)
 KEY_OK = (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Z)
 KEY_CANCEL = (Qt.Key.Key_X, Qt.Key.Key_Backspace)
 KEY_PAUSE = (Qt.Key.Key_P, Qt.Key.Key_Escape)
+KEY_BACK = (Qt.Key.Key_X, Qt.Key.Key_Backspace, Qt.Key.Key_Escape)  # 子菜单里的"返回"
 KEYS_MOVE = KEY_UP + KEY_DOWN + KEY_LEFT + KEY_RIGHT
 
 
@@ -176,6 +177,8 @@ class LevelWindow(QWidget):
         self._paused_by_focus = False
         self._hover_close = False
         self._sel = 0  # 菜单里选中的按钮
+        self._menu_sel_before = 0  # 点 ACT / ITEM 进子菜单之前选中的按钮(返回时放回去)
+        self._menu_narr = ""  # 玩家回合叙述框里那句话(返回时放回去)
         self._opened_at = time.perf_counter()
         self._last = time.perf_counter()
         self._closing = False
@@ -710,6 +713,7 @@ class LevelWindow(QWidget):
             if is_narration(s["text"]):
                 text = s["text"]
                 break
+        self._menu_narr = text  # 从 ACT / ITEM 子菜单返回时原样放回(不重新抽一句)
         self._set_narr(text)
         self.morph_to(TEXT_BOX)
 
@@ -748,6 +752,7 @@ class LevelWindow(QWidget):
         self._play_outcome(out, self._enemy_turn if out.turn else self._enter_menu)
 
     def _open_rows(self, kind):
+        self._menu_sel_before = self._sel
         self.mode = MODE_ACT if kind == "act" else MODE_ITEM
         self._rows_kind = kind
         self._row_sel = 0
@@ -865,9 +870,15 @@ class LevelWindow(QWidget):
             self.close()
 
     def _cancel_rows(self):
+        """ACT / ITEM 子菜单 -> 回到四个按钮那一层:还是刚才的叙述、红心还在刚才点的那个按钮上;不用掉回合、不动存档。"""
         if self._rows_kind in ("act", "item"):
             self._rows_kind = None
-            self._enter_menu()
+            self.mode = MODE_MENU
+            self._sel = getattr(self, "_menu_sel_before", 0)
+            self._set_narr(self._menu_narr)
+            self._narr_shown = float(len(self._narr_pages[self._narr_page])) if self._narr_pages else 0.0  # 文字直接显示全(不重新打字)
+            self._ui("move")
+            self.update()
 
     def _choose_fight(self):
         out = self.ls.fight_start()
@@ -1262,6 +1273,10 @@ class LevelWindow(QWidget):
         if self._paused:
             if key in KEY_PAUSE:
                 self.resume()
+            event.accept()
+            return
+        if self.mode in (MODE_ACT, MODE_ITEM) and key in KEY_BACK:
+            self._cancel_rows()  # ACT / ITEM 子菜单里 X / Esc = 回到四个按钮那一层(Esc 在这里不关窗口,框里也不加提示)
             event.accept()
             return
         if key in KEY_PAUSE:

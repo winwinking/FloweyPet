@@ -516,6 +516,48 @@ _w._enter_over()
 check("game over 画面开着时,台词上下文里 n = 总死亡次数(进度里的 deaths_total)", _w._lines.context.get("n") == 6, str(_w._lines.context))
 _w.close()
 
+
+# ===================================================================== 8 子菜单里 X / Esc = 返回四个按钮那一层
+for label, btn, kind in (("ACT", 1, "act"), ("ITEM", 2, "item")):
+    for k_name, k in (("X", Qt.Key.Key_X), ("Esc", Qt.Key.Key_Escape), ("Backspace", Qt.Key.Key_Backspace)):
+        sw = make()
+        closed_ = []
+        sw.closed.connect(lambda: closed_.append(1))
+        to_menu(sw)
+        narr_before = list(sw._narr_pages)
+        round_before = sw.ls.round_total
+        press_button(sw, btn)
+        check("%s 子菜单打开(%s)" % (label, k_name), sw.mode in (lw.MODE_ACT, lw.MODE_ITEM) and sw._rows_kind == kind)
+        key(sw, k)
+        check("%s 子菜单里按 %s: 回到四个按钮那一层、窗口没关" % (label, k_name), sw.mode == lw.MODE_MENU and sw._rows_kind is None and not sw._closing and closed_ == [])
+        check("返回后红心还在刚才点的那个按钮上、叙述框还是刚才那句(不重新抽、不重新打字)", sw._sel == btn and sw._narr_pages == narr_before and sw._narr_complete())
+        check("返回不用掉回合、没有小花的话、没进弹幕", sw.ls.round_total == round_before and sw._battle is None and sw._wait is None and sw.mode == lw.MODE_MENU)
+        check("返回后框里没有任何提示文字(叙述框就是原来那句)", sw._narr_pages == narr_before)
+        key(sw, Qt.Key.Key_Z)
+        check("返回后还能再点进去", sw.mode in (lw.MODE_ACT, lw.MODE_ITEM))
+        sw.close()
+sw = make()
+closed_ = []
+sw.closed.connect(lambda: closed_.append(1))
+to_menu(sw)
+key(sw, Qt.Key.Key_Escape)
+check("四个按钮那一层(没进子菜单): Esc 照旧关窗口", sw._closing and closed_ == [1])
+sw = make()
+to_menu(sw)
+press_button(sw, 1)
+sw.pause()
+key(sw, Qt.Key.Key_Escape)
+check("暂停时 Esc 是继续(不是返回、不是关窗)", not sw.paused and sw.mode == lw.MODE_ACT and not sw._closing)
+key(sw, Qt.Key.Key_P)
+check("子菜单里 P 仍然是暂停", sw.paused and sw.mode == lw.MODE_ACT)
+sw.close()
+sw = make()
+to_menu(sw)
+press_button(sw, 0)
+check("FIGHT 攻击条里按 Esc 照旧关窗口(不属于子菜单)", sw.mode == lw.MODE_BAR)
+key(sw, Qt.Key.Key_Escape)
+check("攻击条里 Esc: 关窗口", sw._closing)
+
 print()
 if FAILURES:
     print(f"共 {len(FAILURES)} 项失败")
