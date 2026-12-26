@@ -18,6 +18,7 @@
 import argparse
 import copy
 import math
+import os
 import random
 import sys
 import time
@@ -373,18 +374,115 @@ def check_combo(round_no, k):
     return r
 
 
-def report_combo():
+# ------------------------------------------------------------------ 格子 / 多进程
+# 一个"格子" = ("cell", 关, 阶段, 回合, k) 或 ("combo", 回合, k)。每个格子自己从固定 seed 排波、打波,不依赖别的格子,
+# 也不用全局随机数,所以丢给多个进程算、再按原来的顺序拼起来,结果和单进程逐字一样。
+def iter_cells(levels):
+    for lvl in levels:
+        spec = D.LEVELS[lvl]
+        for phase in (1, 2, 3):
+            if lvl == 3 and phase == 2:
+                continue  # 固定连招,单独逐回合查
+            if phase == 1:
+                rounds = list(range(1, spec.p1_rounds + 1))  # 第一阶段每个回合都是固定花样,逐个查
+            else:
+                rounds = [1] if phase == 3 else [1, 3]
+            for rnd in rounds:
+                for k in D.k_grid(phase):  # 按阶段取真实能到的范围(第一阶段到 1.3、第二阶段到 1.2、第三阶段到 1.0)
+                    yield ("cell", lvl, phase, rnd, k)
+    if 3 in levels:
+        for rnd in range(1, len(D.L3_COMBO) + 1):
+            for k, limit in COMBO_LIMITS:
+                yield ("combo", rnd, k)
+
+
+def cell_kinds(cell, seeds):
+    """这个格子的各个 seed 排出来的波里出现过哪些招式(只排波、不打,很快)。"""
+    if cell[0] == "combo":
+        return {k for _, k in D.L3_COMBO[cell[1] - 1]}
+    _, lvl, phase, rnd, k = cell
+    out = set()
+    for sd in range(1, seeds + 1):
+        out.update(make_wave(lvl, phase, rnd, k, sd)[1].kinds)
+    return out
+
+
+def eval_cell(job):
+    """(cell, seeds, hz, horizon) -> 这个格子的结果(可以 pickle,多进程用)。"""
+    cell, seeds, hz, horizon = job
+    if cell[0] == "combo":
+        _, rnd, k = cell
+        limit = dict(COMBO_LIMITS)[k]
+        r = check_combo(rnd, k)
+        return {"cell": cell, "hits": r["hits"], "ended": r["ended"], "min_clear": r["min_clear"], "kinds": r["kinds"], "limit": limit}
+    _, lvl, phase, rnd, k = cell
+    res = check_cell(lvl, phase, rnd, k, seeds, hz, horizon)
+    s = summarize(res)
+    worst = None
+    for r in res:
+        for name, (val, lo) in r["static"].items():
+            if worst is None or val - lo < worst[1] - worst[2]:
+                worst = (name, val, lo)
+    return {"cell": cell, "summary": s, "ok": passes(s), "worst": worst,
+            "hurt": [(sd, r["hits"], list(r["kinds"])) for sd, r in enumerate(res, 1) if r["hits"]]}
+
+
+def default_jobs():
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def evaluate(cells, seeds, hz=10, horizon=1.5, jobs=1):
+    """按 cells 的顺序返回每个格子的结果;jobs > 1 时用多个进程同时算(Pool.imap 保持顺序)。"""
+    work = [(c, seeds, hz, horizon) for c in cells]
+    if jobs <= 1 or len(work) <= 1:
+        for w in work:
+            yield eval_cell(w)
+        return
+    import multiprocessing
+
+    with multiprocessing.Pool(min(jobs, len(work))) as pool:
+        for r in pool.imap(eval_cell, work):
+            yield r
+
+
+HEAD = "%-5s %-6s %-5s %-4s %-8s %-8s %-6s %-5s  %s" % ("关", "阶段", "回合", "k", "0 次受伤", "<=1 次", "出生近", "通过", "静态净空最小项")
+COMBO_HEAD = ["第 3 关第二阶段固定连招:", "%-5s %-4s %-6s %-9s %-5s  %s" % ("回合", "k", "受伤", "最小净空", "通过", "花样")]
+
+
+def format_row(r):
+    """一个格子的结果 -> 要打印的行(列表)。同一个结果永远打印出同样的文字。"""
+    if r["cell"][0] == "combo":
+        _, rnd, k = r["cell"]
+        ok = r["hits"] <= r["limit"] and r["ended"]
+        clear = "-" if r["min_clear"] > 1e8 else "%.1f" % r["min_clear"]
+        return ["%-5d %-4.1f %-6d %-9s %-5s  %s" % (rnd, k, r["hits"], clear, "OK" if ok else "FAIL", "+".join(r["kinds"]))]
+    _, lvl, phase, rnd, k = r["cell"]
+    s = r["summary"]
+    worst = r["worst"]
+    lines = ["%-5d %-6d %-5d %-4.1f %-8s %-8s %-6d %-5s  %s" % (
+        lvl, phase, rnd, k, "%d/%d" % (s["zero"], s["n"]), "%d/%d" % (s["le1"], s["n"]), s["spawn_close"],
+        "OK" if r["ok"] else "FAIL", "%s %.1f(下限 %.1f)" % worst if worst else "-")]
+    if not r["ok"]:
+        lines += ["      seed %d 受伤 %d 次: %s" % (sd, h, "+".join(kinds)) for sd, h, kinds in r["hurt"]]
+    return lines
+
+
+def cell_ok(r):
+    if r["cell"][0] == "combo":
+        return r["hits"] <= r["limit"] and r["ended"]
+    return r["ok"]
+
+
+def report_combo(jobs=1):
     """打印逐回合的表,返回不通过的行数。"""
+    for line in COMBO_HEAD:
+        print(line)
     bad = 0
-    print("第 3 关第二阶段固定连招:")
-    print("%-5s %-4s %-6s %-9s %-5s  %s" % ("回合", "k", "受伤", "最小净空", "通过", "花样"))
-    for rnd in range(1, len(D.L3_COMBO) + 1):
-        for k, limit in COMBO_LIMITS:
-            r = check_combo(rnd, k)
-            ok = r["hits"] <= limit and r["ended"]
-            bad += 0 if ok else 1
-            clear = "-" if r["min_clear"] > 1e8 else "%.1f" % r["min_clear"]
-            print("%-5d %-4.1f %-6d %-9s %-5s  %s" % (rnd, k, r["hits"], clear, "OK" if ok else "FAIL", "+".join(r["kinds"])), flush=True)
+    cells = [c for c in iter_cells([3]) if c[0] == "combo"]
+    for r in evaluate(cells, 1, jobs=jobs):
+        bad += 0 if cell_ok(r) else 1
+        for line in format_row(r):
+            print(line, flush=True)
     return bad
 
 
@@ -395,43 +493,41 @@ def main(argv=None):
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--hz", type=float, default=10.0)
     ap.add_argument("--horizon", type=float, default=1.5, help="机器人每次决策往前看多少秒(ring 这种要提前很久走位)")
+    ap.add_argument("--jobs", type=int, default=None, help="同时用几个进程(默认 = CPU 核数的一半,至少 1);结果和单进程逐字一样")
+    ap.add_argument("--only-kinds", default=None, help="只测排出来的波里含这些招式(逗号分隔)的格子,别的格子跳过(连招 8 回合不受这个过滤影响)")
     args = ap.parse_args(argv)
+    jobs = args.jobs if args.jobs is not None else default_jobs()
     levels = (1, 2, 3) if args.all else (args.level,)
+    cells = list(iter_cells(levels))
+    skipped = 0
+    if args.only_kinds:
+        want = {s.strip() for s in args.only_kinds.split(",") if s.strip()}
+        keep = []
+        for c in cells:
+            if c[0] == "combo" or cell_kinds(c, args.seeds) & want:
+                keep.append(c)
+            else:
+                skipped += 1
+        cells = keep
     bad = 0
     t0 = time.time()
-    print("%-5s %-6s %-5s %-4s %-8s %-8s %-6s %-5s  %s" % ("关", "阶段", "回合", "k", "0 次受伤", "<=1 次", "出生近", "通过", "静态净空最小项"))
-    for lvl in levels:
-        spec = D.LEVELS[lvl]
-        for phase in (1, 2, 3):
-            if lvl == 3 and phase == 2:
-                continue  # 固定连招,下面单独逐回合查
-            if phase == 1:
-                rounds = list(range(1, spec.p1_rounds + 1))  # 第一阶段每个回合都是固定花样,逐个查
-            else:
-                rounds = [1] if phase == 3 else [1, 3]
-            for rnd in rounds:
-                for k in D.k_grid(phase):  # 按阶段取真实能到的范围(第一阶段到 1.3、第二阶段到 1.2、第三阶段到 1.0)
-                    res = check_cell(lvl, phase, rnd, k, args.seeds, args.hz, args.horizon)
-                    s = summarize(res)
-                    ok = passes(s)
-                    bad += 0 if ok else 1
-                    worst = None
-                    for r in res:
-                        for name, (val, lo) in r["static"].items():
-                            if worst is None or val - lo < worst[1] - worst[2]:
-                                worst = (name, val, lo)
-                    print("%-5d %-6d %-5d %-4.1f %-8s %-8s %-6d %-5s  %s" % (
-                        lvl, phase, rnd, k, "%d/%d" % (s["zero"], s["n"]), "%d/%d" % (s["le1"], s["n"]), s["spawn_close"],
-                        "OK" if ok else "FAIL", "%s %.1f(下限 %.1f)" % worst if worst else "-"), flush=True)
-                    if not ok:
-                        for sd, r in enumerate(res, 1):
-                            if r["hits"]:
-                                print("      seed %d 受伤 %d 次: %s" % (sd, r["hits"], "+".join(r["kinds"])), flush=True)
-    if 3 in levels:
-        bad += report_combo()
-    print("用时 %.1f 秒,%d 组不通过" % (time.time() - t0, bad))
+    print(HEAD)
+    printed_combo_head = False
+    for r in evaluate(cells, args.seeds, args.hz, args.horizon, jobs):
+        if r["cell"][0] == "combo" and not printed_combo_head:
+            for line in COMBO_HEAD:
+                print(line)
+            printed_combo_head = True
+        bad += 0 if cell_ok(r) else 1
+        for line in format_row(r):
+            print(line, flush=True)
+    print("用时 %.1f 秒,%d 组不通过%s" % (time.time() - t0, bad, ",%d 格按 --only-kinds 跳过(沿用上一轮结果)" % skipped if skipped else ""))
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")  # 重定向到文件时 Windows 默认用 GBK 写,统一成 UTF-8
+    except (AttributeError, ValueError):
+        pass
     sys.exit(main())
