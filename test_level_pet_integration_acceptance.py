@@ -371,12 +371,12 @@ a, b, c, d = D.ARENA_BOX
 # 窗口自己的发射点换算: 小花刚好在框里 -> 退回 SPEAKER_ORIGIN
 win = LevelWindow(progress=new_progress(), attached=True)
 win.move(100, 100)
-gx = 100 + (100 + 60) * win.width() / 320.0
-gy = 100 + (9 + 42) * win.height() / float(lw.LH)
+gx = 100 + (110 + 50) * win.width() / 320.0
+gy = 100 + (3 + 35) * win.height() / float(lw.LH)
 check("小花位置换算后落在弹幕框里: 发射点退回 SPEAKER_ORIGIN(框顶上方)", win.set_speaker_from_screen(gx, gy) == (float(D.SPEAKER_ORIGIN[0]), float(D.SPEAKER_ORIGIN[1])))
 far = win.set_speaker_from_screen(100 - 5000, 100 + 150)
-check("小花很远: 沿同方向收回到打得到框的范围(框中心 -> 发射点射线)", far[0] < 100 and abs(far[0] - (160 - (60 + 110))) < 1e-6, str(far))
-check("默认发射点(160, -11)在框外", D.SPEAKER_ORIGIN == (160, -11) and win.speaker_origin == far)
+check("小花很远: 沿同方向收回到打得到框的范围(框中心 -> 发射点射线)", far[0] < 110 and abs(far[0] - (160 - (50 + 110))) < 1e-6, str(far))
+check("默认发射点(160, -17)在框外", D.SPEAKER_ORIGIN == (160, -17) and win.speaker_origin == far)
 win.close()
 pv = LevelWindow(progress=new_progress())
 check("预览窗口(没有真小花)的发射点 = 预览里小花图的头(在弹幕框外、夹到打得到框的范围)", not (a <= pv.speaker_origin[0] <= a + c and b <= pv.speaker_origin[1] <= b + d), str(pv.speaker_origin))

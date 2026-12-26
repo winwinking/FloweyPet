@@ -23,10 +23,10 @@ RING = "ring"
 END_LEVEL = "level1"  # 直接进第一关(满血,不算死亡)
 END_OVER = "gameover"
 
-PELLET_DURATION = 4.0  # 一颗慢颗粒从发射点(框顶上方 20)飘过整个 84 高的框(约 2.4 秒)再多留一会
+PELLET_DURATION = 4.0  # 一颗慢颗粒从发射点(框顶上方 20)飘过整个 70 高的框(约 2.2 秒)再多留一会
 RING_GAP = 5
 RING_SPEED = 0.6
-RING_DURATION = 4.0  # 圈(半径 84)在大约 2.9 秒缩到中心:这时还没被碰到 = 钻出去了
+RING_DURATION = 3.6  # 圈(半径 70)在大约 2.4 秒缩到中心:这时还没被碰到 = 钻出去了
 
 # pool: 这一波之后播的台词池;wave: 接着放哪一波(None = 结束);end: None / END_LEVEL / END_OVER
 Next = namedtuple("Next", "pool wave end")

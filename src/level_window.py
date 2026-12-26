@@ -79,7 +79,7 @@ BTN_PHYS_Y = (D.BOX_BOTTOM + 24) * 2  # 按钮顶(物理像素)
 BTN_LABELS = {"fight": "FIGHT", "act": "ACT", "item": "ITEM", "mercy": "MERCY"}
 
 NARR_CPS = 40.0  # 叙述框打字速度(字/秒)
-NARR_LINES = 4  # 文本框一页最多几行(框高 84,四行基线 18 / 33 / 48 / 63,最后一行下面还留 20 多像素)
+NARR_LINES = 3  # 文本框一页最多几行(框高 70,三行基线 18 / 33 / 48)
 DEATH_HOLD_S = 0.8  # 致命一击之后碎心图停多久(之后是处决台词)
 DEATH_SHARD_S = 1.4  # 碎片飞散多久
 SHARD_GRAVITY = 260.0
