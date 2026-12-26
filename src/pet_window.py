@@ -36,6 +36,7 @@ from api_settings_panel import ApiSettingsPanel
 import battle_rules
 from battle_lines import BattleLines, to_segments
 from battle_window import BattleWindow
+from pet_fx import PetFx
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
 from config import DEFAULT_PET_SIZE_TIERS, DEFAULTS as CONFIG_DEFAULTS
@@ -143,6 +144,9 @@ def _close_battle(pet):
     win = getattr(pet, "_battle_win", None)
     if isinstance(win, BattleWindow):
         win.close()
+    fx = getattr(pet, "_fx", None)
+    if isinstance(fx, PetFx):
+        fx.reset()  # 抖/闪白/钻土/飘字都停掉、归位(锁定/隐身/退出都经过这里)
 
 
 # Flowey's battle lines come from dialogues_battle.json (battle_lines.py), one
@@ -222,6 +226,7 @@ class PetWindow(QWidget):
         self._api_panel = None  # the 「API 设置」 panel, created by _open_api_settings; only ever one open
         self._battle_win = None  # the 战斗 window (battle_window.BattleWindow); only ever one
         self._battle_lines = None  # battle_lines.BattleLines, loaded on the first line spoken
+        self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
         self._chat_sent_times = []  # clock readings of requests actually sent (local rate limit)
@@ -379,7 +384,7 @@ class PetWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         pm = self.sprites.get_face("drag_face", 0) if self._dragging else self._base_pixmap
-        painter.drawPixmap(0, 0, pm)
+        self._fx.paint(painter, pm)  # 没有演出时就是 drawPixmap(0, 0, pm)
 
     # ------------------------------------------------------------- appear
     def _start_appear(self):
@@ -1754,6 +1759,9 @@ class PetWindow(QWidget):
         if win is not None:
             QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
         self.audio.release_battle_sounds()  # the window's closeEvent already cut any music off
+        fx = getattr(self, "_fx", None)
+        if isinstance(fx, PetFx):
+            fx.reset()
         self._reschedule_afk_timers()
         self.stats.record_activity()
 
