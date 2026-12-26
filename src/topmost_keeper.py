@@ -11,6 +11,7 @@ then) and while the app is quitting.
 """
 from PyQt6.QtCore import QObject, QTimer
 
+from level_bubble import LevelBubble
 from win_zorder import apply_topmost
 
 DEFAULT_INTERVAL_MS = 1000
@@ -50,6 +51,9 @@ class TopmostKeeper(QObject):
                 (pet.pomodoro_display, pet.pomodoro_display.is_pinned),
                 (pet.dialogue_box, pet.dialogue_box.is_pinned),
             ]
+            bubble = getattr(pet, "level_bubble", None)
+            if isinstance(bubble, LevelBubble):  # 关卡模式的白气泡(盖在关卡窗口和小花上面)
+                widgets.append((bubble, bubble.is_pinned))
             chat = getattr(pet, "_chat_box", None)
             if chat is not None:
                 widgets.append((chat, chat.is_pinned))

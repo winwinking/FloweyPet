@@ -35,6 +35,7 @@ from battle_window import BattleWindow
 from fonts import pixel_font
 from level_assets import BTN_H, BTN_W, BUTTON_NAMES, LevelAssets
 from level_lines import LevelLines, is_narration
+from level_bubble import paint_bubble
 from pet_fx import BURROW_FRAME_S, BURROW_HOLD_S, BURROW_TOTAL_S
 from win_zorder import apply_topmost
 
@@ -1637,12 +1638,15 @@ class LevelWindow(QWidget):
         self._text(p, "小花", x0 + w / 2.0, y0 + 26, FS, MUTED, "center")
         self._draw_flowey_fx(p, x0, y0, w, h)
         if self._bubble is not None:
-            bx, by, bw = 74, 248, 230
-            lines = self._wrap(self._bubble[0], bw - 14)[:3]
-            bh = 14 + len(lines) * 14
-            p.fillRect(bx, by, bw, bh, QColor(WHITE))
+            bx, by, bw = 86, 248, 216
+            lines = self._wrap(self._bubble[0], bw - 24)[:3]
+            bh = 20 + len(lines) * 14
+            p.save()
+            p.resetTransform()  # 原版式白气泡(白底黑边、侧面正中一个指向小花的尖角),和桌面上的 LevelBubble 同一个画法
+            paint_bubble(p, QRectF(bx * SCALE, by * SCALE, bw * SCALE, bh * SCALE).adjusted(1, 1, -1, -1), "left", 2.0)
+            p.restore()
             for i, line in enumerate(lines):
-                self._text(p, line, bx + 7, by + 18 + i * 14, FS, "#000000")
+                self._text(p, line, bx + 12, by + 19 + i * 14, FS, "#000000")
 
     def _flowey_offset(self):
         """占位框当前的偏移:抖动 dx、钻土 dy(逻辑像素)。"""

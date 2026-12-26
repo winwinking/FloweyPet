@@ -39,6 +39,7 @@ import topmost_keeper  # noqa: E402
 from battle_window import BattleWindow  # noqa: E402
 from dialogue_box import DialogueBox  # noqa: E402
 from dialogue_manager import PRI_CHAT, PRI_CLICK  # noqa: E402
+from level_bubble import LevelBubble  # noqa: E402
 from level_window import LevelWindow  # noqa: E402
 from pet_window import PetWindow, _battle_visible, _close_battle  # noqa: E402
 from topmost_keeper import TopmostKeeper  # noqa: E402
@@ -61,6 +62,7 @@ class _Audio:
 
 
 METHODS = (
+    "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -104,6 +106,8 @@ def make_pet(x=310, y=200, w=BASE_W, h=BASE_H, progress=None):
     pet.flirt.is_confronting.return_value = False
     pet.game_detector.is_any_game_running.return_value = False
     pet.dm.busy = False
+    pet.level_bubble = LevelBubble(w, 1.75, _Audio(), True, pet_scale=1.0, min_font_px=15)
+    pet._level_bubble_waiting = False
     pet.stats.level_progress.return_value = progress if progress is not None else new_progress()
     for name in METHODS:
         setattr(pet, name, getattr(PetWindow, name).__get__(pet))
@@ -327,51 +331,88 @@ check("小花很远: 沿同方向收回到打得到框的范围(框中心 -> 发
 check("没有 SPEAKER_ORIGIN 时的默认发射点也在框外(160, 8)", D.SPEAKER_ORIGIN == (160, 8) and win.speaker_origin == far)
 win.close()
 
-# ===================================================================== 6 说话 / 说完回调 / hit
+# ===================================================================== 6 说话(白色对话气泡) / 说完回调 / hit
 pet = make_pet()
 win = open_level(pet)
 pet.dm.speak.reset_mock()
 win.said_line.emit("你好呀", "smile", "open_first_lv1")
-c = pet.dm.speak.call_args
-check("said_line -> dm.speak 一段(带窗口给的文字和表情)、排队(PRI_CHAT)", c.args[0] == "level_say" and c.args[1] == [{"text": "你好呀", "face": "smile"}] and c.kwargs.get("priority") == PRI_CHAT, str(c))
+bub = pet.level_bubble
+check("said_line -> 白色气泡说这一段(不走黑色对话框/dm)", bub.isVisible() and not pet.dm.speak.called and not pet.dialogue_box.isVisible())
+check("这一段说完要叫窗口的 say_finished(等着)", pet._level_bubble_waiting is True)
+check("气泡带着窗口给的文字和表情: 第一段表情交给小花(on_segment_face 被叫到)", bub._segments == [{"text": "你好呀", "face": "smile"}])
+for _ in range(40):
+    app.processEvents()
+    bub._tick() if bub._typing_timer.isActive() else None
+check("气泡里在打字(沿用 DialogueBox 的打字机)", bub._revealed > 0 or bub._full_page_text != "")
 win.said_line.emit("别动!", ["grin", "evil"], "turn_narr_p1")
-check("表情是列表时原样交出去(老格式)", pet.dm.speak.call_args.args[1] == [{"text": "别动!", "face": ["grin", "evil"]}])
-pet.dm.speak.reset_mock()
+check("表情是列表时原样交出去(老格式),新的一段替换旧的", bub._segments == [{"text": "别动!", "face": ["grin", "evil"]}])
+bub.stop_immediately()
+pet._level_bubble_waiting = False
 pet.dm.busy = True
 win.said_line.emit("哎呀被打中了", "evil", "hit")
-check("弹幕中途 hit: 小花正忙就丢(不排队)", not pet.dm.speak.called)
+check("弹幕中途 hit: 小花正忙(dm 忙)就丢", not bub.isVisible())
 pet.dm.busy = False
 win.said_line.emit("哎呀被打中了", "evil", "hit")
-c = pet.dm.speak.call_args
-check("不忙时 hit 马上说(PRI_CLICK),不等说完", c.args[0] == "level_hit" and c.kwargs.get("priority") == PRI_CLICK)
+check("不忙时 hit 马上用气泡说,不等说完(waiting=False)", bub.isVisible() and pet._level_bubble_waiting is False)
+win.said_line.emit("又被打中", "evil", "hit")
+check("气泡正在说话时再来 hit: 丢掉(不打断正在说的)", bub._segments == [{"text": "哎呀被打中了", "face": "evil"}])
+bub.stop_immediately()
 pet._pending_quit = True
-pet.dm.speak.reset_mock()
 win.said_line.emit("x", "neutral", "open_first_lv1")
-check("退出锁定时不说", not pet.dm.speak.called)
+check("退出锁定时不说", not bub.isVisible())
 pet._pending_quit = False
 
-# 说完回调
+# 说完回调: 气泡 finished -> 窗口的 say_finished()
 win._wait = "say"
 win._steps = []
 win._then = lambda: None
-pet._current_category = "level_say"
-pet._on_dialogue_finished()
+pet._level_bubble_waiting = True
+pet._on_level_bubble_finished()
 pump()
-check("小花说完 level_say 这一段 -> 窗口的 say_finished() 被叫到(等待结束)", win._wait is None)
+check("小花把这一段说完(气泡 finished) -> 窗口的 say_finished() 被叫到(等待结束)", win._wait is None)
+check("说完之后 waiting 复位", pet._level_bubble_waiting is False)
 win._wait = "say"
-pet._current_category = "level_hit"
-pet._on_dialogue_finished()
+pet._level_bubble_waiting = False
+pet._on_level_bubble_finished()
 pump()
-check("level_hit 说完不会去叫 say_finished(hit 不等说完)", win._wait == "say")
-pet._current_category = "level_say"
-pet._on_dialogue_finished()
-pump()
+check("hit(waiting=False)说完不会去叫 say_finished", win._wait == "say")
 pet2 = make_pet()
-pet2._current_category = "level_say"
-pet2._on_dialogue_finished()
+pet2._level_bubble_waiting = True
+pet2._on_level_bubble_finished()
 pump()
-check("没有关卡窗口时 level_say 说完不报错", pet2._battle_win is None)
+check("没有关卡窗口时气泡说完不报错", pet2._battle_win is None)
+check("(黑框)DialogueBox 的 finished 不再管关卡台词(level_say 类别没了)", "level_say" not in (ROOT / "src" / "pet_window.py").read_text(encoding="utf-8"))
 close_win(pet)
+
+# 外观 / 摆位
+pet = make_pet(900, 300, 180, 212)
+undertale_ui.screen_available_rect = lambda *a, **k: BIG
+win = open_level(pet)
+win.said_line.emit("你好呀", "smile", "open_first_lv1")
+bub = pet.level_bubble
+rect_b = rect_of(bub)
+pet_rect = QRect(pet.x(), pet.y(), pet.width(), pet.height())
+check("气泡摆在小花旁边: 不挡小花、不挡关卡窗口、在屏内", not overlap(rect_b, pet_rect) and not overlap(rect_b, rect_of(win)) and BIG.contains(rect_b), "%s %s %s" % (rect_b, pet_rect, rect_of(win)))
+side = bub.tail_side
+check("尖角朝着小花(气泡在右边 -> 尖角在左;在左边 -> 尖角在右)", (side == "left" and rect_b.x() > pet_rect.x()) or (side == "right" and rect_b.x() < pet_rect.x()), side)
+img = bub.grab().toImage()
+body = bub.body_rect()
+cx, cy = int(body.x() + body.width() / 2), int(body.y() + body.height() - 8)
+c = img.pixelColor(cx, cy)
+check("白底(气泡主体里没字的地方是白色)", (c.red(), c.green(), c.blue()) == (255, 255, 255), str((c.red(), c.green(), c.blue())))
+c2 = img.pixelColor(int(body.x() + 1), int(body.y() + body.height() / 2))
+check("黑边(主体最外一圈是黑色)", (c2.red(), c2.green(), c2.blue()) == (0, 0, 0), str((c2.red(), c2.green(), c2.blue())))
+tail_x = 2 if side == "left" else bub.width() - 3
+ct = img.pixelColor(tail_x, int(body.y() + body.height() / 2))
+check("尖角伸到主体外面(尖角那一侧的窗口边缘正中有颜色)", ct.alpha() > 0)
+ct2 = img.pixelColor(tail_x, 3)
+check("尖角只在正中一小块(同一侧的最上角是透明的)", ct2.alpha() == 0)
+check("气泡窗口是 Tool、无边框、不拿焦点、置顶跟随", bub.windowType() == Qt.WindowType.Tool and bool(bub.windowFlags() & Qt.WindowType.FramelessWindowHint)
+      and bool(bub.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus) and bub.is_pinned() is True)
+pet.arbiter.begin_feature.return_value = True
+close_win(pet)
+close_win(pet)
+undertale_ui.screen_available_rect = _orig_screen
 
 # 兜底:窗口的兜底时间 = say_seconds(text) + 3
 win = LevelWindow(progress=new_progress(), attached=True, lines=level_lines.LevelLines(pools={"open_first_lv1": [{"text": "你好呀", "face": "smile"}]}))
