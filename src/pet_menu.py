@@ -47,8 +47,8 @@ def _build_menu_spec(pet):
             "key": "fight",
             "label": "战斗",
             "items": [
-                {"type": "action", "label": "躲颗粒", "action": pet._on_fight_clicked},  # 3.5.0 的无尽模式,行为不变
-                {"type": "action", "label": "时间线", "action": lambda: pet._open_level()},  # 关卡模式;looked up on click, not at menu build
+                {"type": "action", "label": "* 关卡模式", "action": lambda: pet._open_level()},  # 关卡模式(时间线);looked up on click, not at menu build
+                {"type": "action", "label": "* 无限模式", "action": pet._on_fight_clicked},  # 3.5.0 的躲颗粒无尽模式,行为不变
             ],
         },
         {

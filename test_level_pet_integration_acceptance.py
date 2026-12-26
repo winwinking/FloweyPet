@@ -456,17 +456,17 @@ import pet_menu  # noqa: E402
 pet = make_pet()
 spec = pet_menu._build_menu_spec(pet)
 fight = spec[1]
-check("主菜单第二项'战斗'是分类,两项: 躲颗粒 / 时间线", fight["type"] == "category" and [i["label"] for i in fight["items"]] == ["躲颗粒", "时间线"])
-fight["items"][1]["action"]()
-pump()
-check("菜单里点'时间线' -> 开关卡窗口(时间线画面)", isinstance(pet._battle_win, LevelWindow) and pet._battle_win.mode == lw.MODE_TIMELINE)
-close_win(pet)
+check("主菜单第二项'战斗'是分类,两项(按顺序): * 关卡模式 / * 无限模式", fight["type"] == "category" and [i["label"] for i in fight["items"]] == ["* 关卡模式", "* 无限模式"])
 fight["items"][0]["action"]()
 pump()
-check("菜单里点'躲颗粒' -> 还是开躲颗粒窗口(行为不变)", isinstance(pet._battle_win, BattleWindow))
+check("菜单里点'* 关卡模式' -> 开关卡窗口(时间线画面)", isinstance(pet._battle_win, LevelWindow) and pet._battle_win.mode == lw.MODE_TIMELINE)
+close_win(pet)
+fight["items"][1]["action"]()
+pump()
+check("菜单里点'* 无限模式' -> 还是开躲颗粒窗口(行为不变)", isinstance(pet._battle_win, BattleWindow))
 close_win(pet)
 leaf_actions = [i["action"] for i in fight["items"]]
-check("'时间线'那项是点的时候才去找 pet._open_level(菜单建好之后替换也生效)", leaf_actions[1] is not pet._open_level)
+check("'* 关卡模式'那项是点的时候才去找 pet._open_level(菜单建好之后替换也生效)", leaf_actions[0] is not pet._open_level)
 
 print()
 if FAILURES:

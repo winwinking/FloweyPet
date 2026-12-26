@@ -125,7 +125,7 @@ pet = make_pet()
 spec = pet_menu._build_menu_spec(pet)
 check("规格: 主菜单 6 项(名称与顺序)", [s["label"] for s in spec] == ["锁定", "战斗", "行动", "物品", "存档点", "仁慈"],
       str([s["label"] for s in spec]))
-check("规格: 锁定=toggle,其余 5 项(含战斗: 躲颗粒/时间线)=category",
+check("规格: 锁定=toggle,其余 5 项(含战斗: * 关卡模式/* 无限模式)=category",
       [s["type"] for s in spec] == ["toggle", "category", "category", "category", "category", "category"])
 check("规格: 分类用嵌套列表(items)描述", all(isinstance(s["items"], list) and s["items"] for s in spec if s["type"] == "category"))
 menu = open_main(pet)
@@ -137,7 +137,7 @@ close_all()
 # ===================================================================== 2
 # Category boxes: content and order, first row is 返回
 EXPECT = {
-    "fight": ["躲颗粒", "时间线"],
+    "fight": ["* 关卡模式", "* 无限模式"],
     "act": ["查看信息", "调情", "聊天"],
     "item": ["番茄钟", "提醒设置", "记录"],
     "save": ["置顶", "大小", "待机动作", "---", "静音", "音量", "界面音效", "---", "开机自启", "检查更新", "API 设置"],
@@ -182,18 +182,18 @@ pet = make_pet()
 menu = open_main(pet)
 pet._show_category_popup("fight")
 box = pet._active_popup
-row_for(box, "躲颗粒").activate()
+row_for(box, "* 无限模式").activate()
 pump()
-check("战斗 -> 躲颗粒: 调用 _on_fight_clicked 一次(行为不变)", pet._on_fight_clicked.call_count == 1 and pet._open_level.call_count == 0)
-check("战斗 -> 躲颗粒: 点后小框关闭", box.isVisible() is False)
+check("战斗 -> * 无限模式: 调用 _on_fight_clicked 一次(行为不变)", pet._on_fight_clicked.call_count == 1 and pet._open_level.call_count == 0)
+check("战斗 -> * 无限模式: 点后小框关闭", box.isVisible() is False)
 close_all()
 pet = make_pet()
 pet._show_category_popup("fight")
 box = pet._active_popup
-row_for(box, "时间线").activate()
+row_for(box, "* 关卡模式").activate()
 pump()
-check("战斗 -> 时间线: 调用 _open_level 一次", pet._open_level.call_count == 1 and pet._on_fight_clicked.call_count == 0)
-check("战斗 -> 时间线: 点后小框关闭", box.isVisible() is False)
+check("战斗 -> * 关卡模式: 调用 _open_level 一次", pet._open_level.call_count == 1 and pet._on_fight_clicked.call_count == 0)
+check("战斗 -> * 关卡模式: 点后小框关闭", box.isVisible() is False)
 close_all()
 pet = make_pet()
 menu = open_main(pet)
@@ -344,7 +344,7 @@ check("fight 用的表情 evil 在 faces_manifest 里存在", fight[0]["face"] i
 
 # nested spec flattening keeps every leaf once
 leaves = [s.get("label") for s in iter_leaf_specs(pet_menu._build_menu_spec(make_pet())) if s["type"] != "separator"]
-check("展开后的叶子项: 20 项且无重复(战斗分类里 躲颗粒/时间线 两项取代了原来的一项)", len(leaves) == 20 and len(set(leaves)) == 20, str(leaves))
+check("展开后的叶子项: 20 项且无重复(战斗分类里 * 关卡模式/* 无限模式 两项取代了原来的一项)", len(leaves) == 20 and len(set(leaves)) == 20, str(leaves))
 
 # ===================================================================== 12
 # Placement: one rule for every popup -- right of the pet, top aligned with the
