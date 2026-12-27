@@ -51,9 +51,9 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 3.6.0 新增。和下面的无限模式不一样：这里不是一直躲，而是一场有剧情的回合制战斗，一共一个教学关加 3 个关卡。
 
 - **怎么打开**：右键小花 →「战斗」→「* 关卡模式」。窗口会出现在小花的位置上，真小花藏进窗口里，你看到的就是窗口里的那朵小花；关掉窗口后他会回到原来的位置。「* 无限模式」是原来的躲颗粒（见下一节）。
-- **教学关**：第一次打开先进教学关，小花教你"撞友谊颗粒"，没有按钮、也不计死亡。教学关做完之后才会解锁第 1 关。
+- **教学关**：第一次打开先进教学关，小花教你"撞友谊颗粒"，不用按按钮、也不计死亡。教学关做完之后才会解锁第 1 关。
 - **时间线选关**：教学关之后，每次打开都先进时间线，一行一关，通关一关才解锁下一关，通关过的会标上 ★ 和次数；用上下键或 W / S 选，空格或点一下进入。想重打已经通关的关也在这里选。
-- **一回合怎么打**：每回合先选 FIGHT / ACT / ITEM / MERCY，再进小框躲颗粒。FIGHT 要按准攻击条；ACT 可以查看、调情；ITEM 里能吃东西回血；MERCY 要等小花"心软"之后才有用。小花一共分三个阶段，台词和弹幕都会变，具体怎么打赢，自己去试吧。
+- **一回合怎么打**：每回合先选 FIGHT / ACT / ITEM / MERCY，再进小框躲颗粒。FIGHT 要按准攻击条；ACT 可以查看、威胁、调情；ITEM 里能吃东西回血；MERCY 要等小花"心软"之后才有用。小花一共分三个阶段，台词和弹幕都会变，具体怎么打赢，自己去试吧。
 - **红心**：鼠标和 WASD / 方向键都能控制；每一关的血量不同（第 1 关 20 点，第 2、3 关 30 点）。颗粒颜色和无限模式一样（白 / 蓝 / 橙 / 绿），小花第一次放出新颜色时会讲规则。
 - **存档**：进度（教学关做没做完、解锁到第几关、每关通关次数、死亡次数等）保存在 `stats.json` 的 `level_progress` 里，关掉小花再打开还在。死了可以点「再来一次」，关掉窗口也行，下次回时间线再进。
 - **可以拖边角放大窗口**：关卡窗口是一整块黑窗口，鼠标放到窗口的边或角上会变成缩放光标，按住拖就能等比例放大 / 缩小，方便在大屏幕上看清楚。
@@ -258,7 +258,7 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 - **Desktop companion** — draggable pet, always-on-top toggle, click reactions, idle animation (can be switched to a still frame)
 - **Undertale battle menu** — the right-click menu follows the game's FIGHT / ACT / ITEM / SAVE / MERCY layout
 - **Level mode** (from 3.6.0) — right-click → 战斗 → 关卡模式: a tutorial plus 3 levels of a full turn-based battle (FIGHT / ACT / ITEM / MERCY) with a saved progress; see [Level mode](#level-mode)
-- **Endless mode (dodge the pellets)** (from 3.5.0) — right-click → 战斗 → 无限模式 starts an endless dodging game with Flowey, three difficulty levels and a best-time record; see [Battle (dodge the pellets)](#endless-mode-dodge-the-pellets)
+- **Endless mode (dodge the pellets)** (from 3.5.0) — right-click → 战斗 → 无限模式 starts an endless dodging game with Flowey, three difficulty levels and a best-time record; see [Endless mode (dodge the pellets)](#endless-mode-dodge-the-pellets)
 - **Lock** — makes Flowey click-through so you can't hit him by accident while gaming or watching videos; lock/unlock from the right-click menu or the tray
 - **Stays above windowed games** when always-on-top is on
 - **Size tiers** — 200 / 150 / 125 / 100 / 75 / 50 / 25% (whole-number steps), pet and dialogue bubble scale together; resizing keeps Flowey on screen
@@ -277,9 +277,9 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 New in 3.6.0. Unlike the endless mode below, this is a story-driven, turn-based fight: one tutorial plus 3 levels.
 
 - **How to open it** — right-click Flowey → 战斗 (FIGHT) → 关卡模式 (level mode). The window opens where Flowey is; the real Flowey hides and the Flowey you see is the one inside the window. When you close the window he comes back to where he was. 无限模式 (endless mode) is the original dodging game, see the next section.
-- **Tutorial** — the first time, you start in the tutorial where Flowey teaches you to "touch the friendliness pellet". There are no buttons and deaths are not counted. Level 1 unlocks once the tutorial is done.
+- **Tutorial** — the first time, you start in the tutorial where Flowey teaches you to "touch the friendliness pellet". There are no buttons to press and deaths are not counted. Level 1 unlocks once the tutorial is done.
 - **Timeline** — after the tutorial, opening level mode always starts at the timeline: one row per level, the next level unlocks when you clear the previous one, cleared levels are marked with ★ and a count. Pick with Up/Down or W / S, then Space or click. Replaying a cleared level is also done here.
-- **A turn** — each turn you pick FIGHT / ACT / ITEM / MERCY, then dodge pellets in a small box. FIGHT needs a well-timed attack bar; ACT lets you check or flirt; ITEM lets you eat something to heal; MERCY only works once Flowey has softened. Flowey goes through three phases, with different lines and patterns each time — how to win is for you to find out.
+- **A turn** — each turn you pick FIGHT / ACT / ITEM / MERCY, then dodge pellets in a small box. FIGHT needs a well-timed attack bar; ACT lets you check, threaten or flirt; ITEM lets you eat something to heal; MERCY only works once Flowey has softened. Flowey goes through three phases, with different lines and patterns each time — how to win is for you to find out.
 - **The heart** — controlled with the mouse or WASD / arrow keys. HP differs per level (20 in level 1, 30 in levels 2 and 3). Pellet colours are the same as in endless mode (white / blue / orange / green); Flowey explains a colour the first time it shows up.
 - **Saving** — progress (tutorial done or not, how far you have unlocked, clear counts, death counts, …) is stored in `stats.json` under `level_progress` and survives restarts. After dying you can hit "try again"; closing the window is fine too — next time you come back to the timeline.
 - **Drag the edges or corners to enlarge the window** — the level window is one black window; move the mouse to an edge or corner and drag to scale it proportionally, handy on big screens.
