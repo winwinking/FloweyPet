@@ -221,7 +221,9 @@ class InputState(object):
 class Soul(object):
     """红心。红色:键盘八方向 / 鼠标限速追赶;蓝色(blue_t>0):重力 + 跳跃。"""
 
-    def __init__(self, arena):
+    def __init__(self, arena, half_w=HEART_HALF_W, half_h=HEART_HALF_H):
+        self.half_w = float(half_w)  # 红心半宽 / 半高: 无尽模式用上面的 8(原来的常数);关卡模式 tune["heart_half"] 缩成原版比例
+        self.half_h = float(half_h)
         self.x = arena.x + arena.w / 2
         self.y = arena.y + arena.h * 0.65
         self.tx = self.x
@@ -267,13 +269,13 @@ class Soul(object):
             self.jump_queued = False
             self.vy += GRAVITY * dt
             self.y += self.vy * dt
-            floor = b.y + b.h - HEART_HALF_H
+            floor = b.y + b.h - self.half_h
             if self.y >= floor:
                 self.y = floor
                 self.vy = 0.0
                 self.ground = True
-            if self.y <= b.y + HEART_HALF_H:
-                self.y = b.y + HEART_HALF_H
+            if self.y <= b.y + self.half_h:
+                self.y = b.y + self.half_h
                 self.vy = max(0.0, self.vy)
             if self.blue_t <= 0:
                 self.tx = self.x
@@ -295,8 +297,8 @@ class Soul(object):
             else:
                 self.x += ddx / d * st
                 self.y += ddy / d * st
-        self.x = clamp(self.x, b.x + HEART_HALF_W, b.x + b.w - HEART_HALF_W)
-        self.y = clamp(self.y, b.y + HEART_HALF_H, b.y + b.h - HEART_HALF_H)
+        self.x = clamp(self.x, b.x + self.half_w, b.x + b.w - self.half_w)
+        self.y = clamp(self.y, b.y + self.half_h, b.y + b.h - self.half_h)
         self._update_moving(dt, kx, ky)
 
     def _update_moving(self, dt, kx, ky):
@@ -769,7 +771,9 @@ class Battle(object):
         self.pellet_scale = float(self.tune.get("pellet_size", 1.0))
 
         self.arena = Arena(arena_box if arena_box is not None else BASE_BOX)
-        self.soul = Soul(self.arena)
+        hh = float(self.tune.get("heart_half", HEART_HALF_W))
+        self.hit_scale = float(self.tune.get("hit_scale", 1.0))  # 判定半径倍率(关卡模式红心 / 颗粒缩小后跟着缩)
+        self.soul = Soul(self.arena, hh, hh)
         self.inp = InputState()
         self.director = director if director is not None else EndlessDirector(practice)
 
@@ -1017,7 +1021,7 @@ class Battle(object):
             if inside:
                 p.entered = True
             if (not p.dead and p.wait is None and inside
-                    and math.hypot(p.x - sx, p.y - sy) < HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size):
+                    and math.hypot(p.x - sx, p.y - sy) < (HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size) * self.hit_scale):
                 if p.color == "green":
                     before = self.hp
                     self.hp = min(self.max_hp, self.hp + p.heal)

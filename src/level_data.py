@@ -179,6 +179,10 @@ LEVEL_SPEED_MULT = 1.2
 # 没出现在这里的招式(soul / laser / blueWall / orangeWall / heal / healDrop / drift)用原来的摆法,它们本来就按框的位置算。
 LEVEL_TUNE = {
     "pellet_size": 0.85,
+    # 第 10 轮: 关卡里红心 / 颗粒回到原版大小(框已经和原版一样)。红心画成 16x16 物理像素(素材 1:1,原来 32x32),半宽 / 半高 8 -> 4;
+    # 颗粒画出来减半(level_window.PELLET_DRAW_K),判定半径 (5.5 + 3 x 0.85) x 0.5 ≈ 4.0 逻辑(原来 8.05)。无尽模式不看这两项。
+    "heart_half": 4,
+    "hit_scale": 0.5,
     "rain": {"n": 4, "gap": 0.22},
     "ring": {"R": 70, "gap": 4},
     "aimed": {"gap": 0.45, "speed_k": 1.0, "spread": 0.24},

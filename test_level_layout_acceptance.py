@@ -175,7 +175,7 @@ check("wall 竖着扫(重摆):洞在红心左右 hole_near 像素以内,红心�
 b = br.Battle("normal", seed=2, director=br.Director(), god=True, arena_box=D.wave_box(["soul"]), endless=False, tune=D.LEVEL_TUNE)
 b.start()
 b.start_pattern("soul")
-ground = b.arena.y + b.arena.h - br.HEART_HALF_H
+ground = b.arena.y + b.arena.h - b.soul.half_h
 b.soul.y = b.soul.ty = ground
 for _ in range(5):
     b.step(1 / 60.0)
@@ -184,7 +184,7 @@ top = ground
 for _ in range(60):
     b.step(1 / 60.0)
     top = min(top, b.soul.y)
-check("soul 放进 70 高的框: 蓝心能跳起来(比两颗叠着的贴地颗粒还高),不会顶到框顶", ground - top >= 17 and top >= b.arena.y + br.HEART_HALF_H - 1e-6, str(ground - top))
+check("soul 放进 70 高的框: 蓝心能跳起来(比两颗叠着的贴地颗粒还高),不会顶到框顶", ground - top >= 17 and top >= b.arena.y + b.soul.half_h - 1e-6, str(ground - top))
 
 # ================================================================ 窗口里框变形
 def make_win(**kw):

@@ -63,6 +63,8 @@ FS = 12
 # 选项前的红心(物理 16x16,中心在上面 8 行)要和同一行文字(基线 r.y+13,字的墨迹在基线上 18 / 下 3 物理像素 -> 中心在基线上 7.5 物理像素)垂直居中:
 # 心的上沿 = 基线 - 16 物理 = r.y + 13 - 8 = r.y + 5(逻辑)
 HEART_DY = 5
+HEART_DRAW_K = 0.5  # 第 10 轮: 战斗里的红心 / 碎心 / 碎片按 1:1 物理像素画(逻辑画布 x2,所以素材尺寸 x 0.5)
+PELLET_DRAW_K = 0.5  # 颗粒画出来的大小减半(判定半径见 level_data.LEVEL_TUNE["hit_scale"])
 FS_BIG = 24
 WHITE = "#ffffff"
 MUTED = "#8e8e8e"
@@ -1929,7 +1931,7 @@ class LevelWindow(QWidget):
             if pv.waiting and blink_off:
                 continue
             img = self._battle_assets.pellet(pv.color)
-            half = 6.0 * pv.size
+            half = 6.0 * pv.size * PELLET_DRAW_K
             p.save()
             p.translate(pv.x, pv.y)
             p.rotate(math.degrees(pv.ang) + 90.0)
@@ -1943,17 +1945,21 @@ class LevelWindow(QWidget):
         if snap.iframe > 0 and int(math.floor(snap.iframe * 12)) % 2 == 0:
             return
         img = self._battle_assets.heart_blue if snap.blue else self._battle_assets.heart
-        p.drawImage(QPoint(int(round(snap.soul_x - 8)), int(round(snap.soul_y - 8))), img)
+        h = HEART_DRAW_K * img.width() / 2.0  # 素材 16x16 按 1:1 物理像素画(逻辑画布上 8x8)
+        p.drawImage(QRectF(round(snap.soul_x - h), round(snap.soul_y - h), 2 * h, 2 * h), img)
 
     def _draw_dying(self, p):
         a = self._battle_assets
         d = self._dying
         if d["stage"] == "crack":
             x, y = d["pos"]
-            p.drawImage(QPoint(int(round(x - 10)), int(round(y - 8))), a.heart_broken)
+            k = HEART_DRAW_K
+            p.drawImage(QRectF(round(x - 10 * k), round(y - 8 * k), a.heart_broken.width() * k, a.heart_broken.height() * k), a.heart_broken)
         else:
             for s in d["shards"]:
-                p.drawImage(QPoint(int(round(s["x"] - 5)), int(round(s["y"] - 5))), a.shards[s["i"]])
+                k = HEART_DRAW_K
+                sh = a.shards[s["i"]]
+                p.drawImage(QRectF(round(s["x"] - 5 * k), round(s["y"] - 5 * k), sh.width() * k, sh.height() * k), sh)
 
     def _draw_buttons(self, p):
         a = self._assets
