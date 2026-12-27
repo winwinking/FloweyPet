@@ -68,7 +68,7 @@ check("第 3 关 = 第 2 关 + orangeWall spiral orbit laser boomerang shrink",
       set(L[3].patterns) == set(L[2].patterns) | {"orangeWall", "spiral", "orbit", "laser", "boomerang", "shrink"})
 check("三关花样都是 PAT 里的 key(heal/healDrop 单独走绿颗粒)", all(k in br.BY for i in (1, 2, 3) for k in L[i].patterns))
 check("屏幕上的 LV 永远是 1", D.LV_DISPLAY == 1)
-check("台词池名清单: 76 个、无重复", len(D.POOLS) == 76 and len(set(D.POOLS)) == 76, str(len(D.POOLS)))
+check("台词池名清单: 81 个、无重复", len(D.POOLS) == 81 and len(set(D.POOLS)) == 81, str(len(D.POOLS)))
 check("叙述类池都在池清单里", set(D.NARRATION_POOLS) <= set(D.POOLS) and len(D.NARRATION_POOLS) == 8)
 
 # 回血量:第 1 关 heal 3 / healDrop 2,第 2 关 ×1.5,第 3 关 ×2,四舍五入
@@ -388,7 +388,7 @@ check("前 3 次调情各 慌乱+1,最多 3", s.panic == 3)
 s.act_flirt()
 check("第 4 次起调情免疫: 慌乱不再涨", s.panic == 3 and s.flirts_total == 4)
 r = s.act_flirt()
-check("免疫说 flirt_immune", r.lines == ["flirt_immune"])
+check("免疫说 flirt_immune(第 3~5 次调情之一会在后面夹带送面的池,多出来的只能是送面的池)", r.lines[:1] == ["flirt_immune"] and set(r.lines[1:]) <= {"gift_pasta_say_p1", "gift_pasta_narr"})
 s = fresh(1)
 for i in range(3):
     s.act_flirt()
@@ -728,7 +728,7 @@ s.hp = 4
 s.on_death()
 r = s.restart()
 check("再来一次 = 本关从头: 旁白固定 `* 你充满了决心。` + 开场台词 open_retry", r.narr_fixed == "* 你充满了决心。" and r.lines == ["open_retry"] and r.turn is False)
-check("再来一次: 刀数清零、派补回、阶段/动摇/慌乱/血量重置", s.knives == 0 and s.pie == 1 and s.sway == 0 and s.panic == 0 and s.phase == 1 and s.hp == 30 and s.round_total == 0)
+check("再来一次: 刀数清零、派补回、阶段/动摇/慌乱/血量重置", s.knives == 0 and s.pie == D.pie_count(2) and s.sway == 0 and s.panic == 0 and s.phase == 1 and s.hp == 30 and s.round_total == 0)
 check("再来一次: 本关这次挑战死亡次数保留", s.deaths_run == 1)
 s.on_death()
 s.on_death()

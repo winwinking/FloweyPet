@@ -222,7 +222,7 @@ POOLS = (
     "fight_miss_self fight_reload fight_crit fight_dodge fight_take fight_warn ending_bored "
     "check_p1 check_p2 check_p3 check_flustered check_lowhp check_reply threat_p1 threat_p2 threat_p3 "
     "flirt_p1 flirt_p2 flirt_immune flirt_p3 flirt_counter "
-    "item_pie_first item_pie item_empty "
+    "item_pie_first item_pie item_empty gift_pasta_say_p1 gift_pasta_say_p2 gift_pasta_say_p3 gift_pasta_narr item_pasta_eat "
     "mercy_reject mercy_shatter_first mercy_broken_press spare_lv1 spare_lv2 spare_lv3 spare_first_try "
     "spare_finally spare_replay "
     "execute_p1 execute_p2 execute_p3 gameover_narr "
@@ -230,6 +230,17 @@ POOLS = (
 ).split()
 
 # text 以 "*" 开头的是叙述框;这些池整条都是叙述(占位文字也要写成 "* ...")
+# 派的数量(每次挑战)/ Papyrus 的意面。加新关时在 PIE_COUNTS 里加一项(不加按 1 个)。
+PIE_COUNTS = {1: 1, 2: 2, 3: 2}
+PASTA_NAME = "Papyrus的意面"  # ITEM 栏里显示的名字(量过: 90 逻辑像素宽,行宽 150 放得下)
+PASTA_HEAL = 15
+PASTA_FLIRT_CHOICES = (3, 4, 5)  # 每次挑战在第几次调情时送面(随机挑一个)
+
+
+def pie_count(level):
+    return PIE_COUNTS.get(level, 1)
+
+
 NARRATION_POOLS = (
     "turn_narr_p1", "turn_narr_p2", "turn_narr_p3", "lowhp_narr", "phase2_stuck_hint",
     "mercy_broken_press", "item_empty", "gameover_narr",

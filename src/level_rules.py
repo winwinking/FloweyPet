@@ -198,6 +198,8 @@ class LevelState(object):
         self.deaths_run = 0  # 本关这次挑战的死亡次数(再来一次不清零;换新 LevelState = 新挑战)
         self.k_override = None  # 预览/检查工具用:不为 None 时 difficulty_k() 直接返回它(仍然夹在 0.7~1.3)
         self.replay = False  # 重打已通关的关(开场 open_replay、饶恕 spare_replay);再来一次不改它
+        # 送意面抽签用单独的随机数(不碰 self.rng,难度 / 绿颗粒的序列和以前一样)
+        self._pasta_rng = random.Random(None if seed is None else seed * 31 + 7)
         self._reset_run()
 
     def _reset_run(self):
@@ -211,7 +213,11 @@ class LevelState(object):
         self.knives = 0  # 本场刀数
         self.hp = spec.hp
         self.max_hp = spec.hp
-        self.pie = 1
+        self.pie = D.pie_count(self.level)
+        self.pasta = 0  # 手里有没有 Papyrus 的意面(送了、还没吃 = 1)
+        self.pasta_given = False  # 这次挑战已经送过一次(每关只送一次)
+        self.flirts_all = 0  # 本次挑战战斗里的调情总次数(三个阶段都算,送面看它)
+        self.pasta_at = self._pasta_rng.choice(D.PASTA_FLIRT_CHOICES)  # 第几次调情时送面;每次开始挑战 / 再来一次重新抽
         self.flowey_hp = D.FLOWEY_HP
         self.mercy_look = "normal"  # "normal" | "broken"
         self.flirts_total = 0  # 第一、二阶段的调情次数(第 4 次起免疫)
@@ -358,6 +364,16 @@ class LevelState(object):
         免疫只管慌乱和台词:第二阶段动摇按"第二阶段自己的次数"算(第 1 次 +2,第 2、3 次各 +1,之后 0)。
         第三阶段只有台词。第一阶段调过一次,他本关就不再主动撩,并说 flirt_counter。"""
         self._acted = True
+        out = self._act_flirt_core()
+        self.flirts_all += 1
+        if not self.pasta_given and self.flirts_all == self.pasta_at:
+            # 先走这次调情原来的结果和台词,再说送面的话(按阶段),再出送面叙述;物品进 ITEM 栏
+            self.pasta_given = True
+            self.pasta = 1
+            out.lines += ["gift_pasta_say_p%d" % self.phase, "gift_pasta_narr"]
+        return out
+
+    def _act_flirt_core(self):
         if self.phase == PHASE_3:
             return Outcome(lines=["flirt_p3"])
         self._flirted_now = True
@@ -382,6 +398,14 @@ class LevelState(object):
         first = self.counters.pies_eaten == 0
         self.counters.pies_eaten += 1
         return Outcome(lines=["item_pie_first" if first else "item_pie"], fx=[("heal", self.hp)])
+
+    def item_pasta(self):
+        """ITEM: Papyrus 的意面: 回 15 血(不超过上限),用掉回合,没了。吃的叙述从 item_pasta_eat 里随机。"""
+        if self.pasta <= 0:
+            return Outcome(lines=["item_empty"], turn=False)
+        self.pasta -= 1
+        self.hp = min(self.max_hp, self.hp + D.PASTA_HEAL)
+        return Outcome(lines=["item_pasta_eat"], fx=[("heal", self.hp)])
 
     def mercy(self):
         """MERCY:第一阶段拒绝(下一波 +0.10);第二阶段本关第一次点 -> 碎裂(用掉回合),之后 broken 点了只出叙述(不消耗回合);第三阶段通关。"""

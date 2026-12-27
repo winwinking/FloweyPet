@@ -38,7 +38,7 @@ raw = json.loads((ROOT / "dialogues_levels.json").read_text(encoding="utf-8"))
 pool_names = {k for k in raw if not k.startswith("_")}
 check("文件有 _readme", isinstance(raw.get("_readme"), str) and raw["_readme"])
 check("池名集合 == 规则清单(level_data.POOLS)", pool_names == set(D.POOLS), str(pool_names ^ set(D.POOLS)))
-check("清单没有重复、一共 76 个", len(D.POOLS) == len(set(D.POOLS)) == 76)
+check("清单没有重复、一共 81 个(76 + 第 10 轮的 5 个:送意面 / 吃意面)", len(D.POOLS) == len(set(D.POOLS)) == 81)
 check("每个池都是非空数组", all(isinstance(raw[n], list) and raw[n] for n in pool_names))
 check("每条都合法(text/face 格式、数组等长)", all(battle_lines._valid_entry(e) for n in pool_names for e in raw[n]))
 manifest = json.loads((ROOT / "assets" / "faces_manifest.json").read_text(encoding="utf-8"))
@@ -122,7 +122,7 @@ check("每条 text / face 都是等长数组", not _bad_len and all(isinstance(e
 check("没有空的段落、没有只剩叙述记号的段落", all(t_.strip() not in ("", "*") for n in pool_names for e in raw[n] for t_ in e["text"]))
 check("叙述段落的表情栏是 neutral 占位(叙述不画表情)", all(f_ == "neutral" for n in pool_names for e in raw[n] for t_, f_ in zip(e["text"], e["face"]) if level_lines.is_narration(t_)))
 check("叙述类池的每一条都只有叙述", all(level_lines.is_narration(t_) for n in D.NARRATION_POOLS for e in raw[n] for t_ in e["text"]))
-check("池名集合仍然和 level_data.POOLS 一字不差(76 个)", pool_names == set(D.POOLS) and len(pool_names) == 76)
+check("池名集合仍然和 level_data.POOLS 一字不差(81 个)", pool_names == set(D.POOLS) and len(pool_names) == 81)
 check("每个池至少一条", all(raw[n] for n in pool_names))
 _multi = [n for n in pool_names if any(len(e["text"]) > 1 for e in raw[n])]
 check("多段台词是一条里的多段(一句一个表情),不是一句里塞斜杠", not any(" / " in t_ for n in pool_names for e in raw[n] for t_ in e["text"]))

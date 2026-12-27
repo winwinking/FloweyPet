@@ -883,7 +883,10 @@ class LevelWindow(QWidget):
         if k == "act":
             return [(r, True) for r in ACT_ROWS]
         if k == "item":
-            return [(r, True) for r in ITEM_ROWS]
+            rows = [(r, True) for r in ITEM_ROWS]
+            if self.ls.pasta > 0:
+                rows.append((D.PASTA_NAME, True))  # 调情送的 Papyrus 的意面(送了、还没吃)
+            return rows
         if k == "over":
             return [(r, True) for r in OVER_ROWS]
         if k == "bored":
@@ -979,11 +982,14 @@ class LevelWindow(QWidget):
             self._rows_kind = None
             self._resolve_player(out)
         elif k == "item":
-            had = self.ls.pie
-            out = self.ls.item()
-            if self.ls.pie < had:
-                self.progress.record_pie()
-                self._save()
+            if label == D.PASTA_NAME:
+                out = self.ls.item_pasta()
+            else:
+                had = self.ls.pie
+                out = self.ls.item()
+                if self.ls.pie < had:
+                    self.progress.record_pie()
+                    self._save()
             self._rows_kind = None
             self._resolve_player(out)
         elif label == "再来一次":
