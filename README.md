@@ -49,18 +49,8 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 ### 截图 / Screenshots（3.6.0）
 
 <p align="center">
-  攻击条<br>
-  <img src="docs/screenshots/attack-bar.jpg" alt="攻击条" width="420">
-</p>
-
-<p align="center">
-  小花说话<br>
-  <img src="docs/screenshots/flowey-talks.png" alt="小花说话" width="420">
-</p>
-
-<p align="center">
-  GAME OVER<br>
-  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+  右键菜单<br>
+  <img src="docs/screenshots/menu.jpg" alt="右键菜单" width="420">
 </p>
 
 <p align="center">
@@ -69,14 +59,25 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 </p>
 
 <p align="center">
-  右键菜单<br>
-  <img src="docs/screenshots/menu.jpg" alt="右键菜单" width="420">
+  小花说话<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="小花说话" width="420">
 </p>
 
 <p align="center">
   躲子弹<br>
   <img src="docs/screenshots/rain.png" alt="躲子弹" width="420">
 </p>
+
+<p align="center">
+  攻击条<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="攻击条" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
 
 ### 关卡模式
 
@@ -307,18 +308,8 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 ### Screenshots (3.6.0)
 
 <p align="center">
-  Attack bar<br>
-  <img src="docs/screenshots/attack-bar.jpg" alt="Attack bar" width="420">
-</p>
-
-<p align="center">
-  Flowey talks<br>
-  <img src="docs/screenshots/flowey-talks.png" alt="Flowey talks" width="420">
-</p>
-
-<p align="center">
-  GAME OVER<br>
-  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+  Right-click menu<br>
+  <img src="docs/screenshots/menu.jpg" alt="Right-click menu" width="420">
 </p>
 
 <p align="center">
@@ -327,14 +318,25 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 </p>
 
 <p align="center">
-  Right-click menu<br>
-  <img src="docs/screenshots/menu.jpg" alt="Right-click menu" width="420">
+  Flowey talks<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="Flowey talks" width="420">
 </p>
 
 <p align="center">
   Dodging bullets<br>
   <img src="docs/screenshots/rain.png" alt="Dodging bullets" width="420">
 </p>
+
+<p align="center">
+  Attack bar<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="Attack bar" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
 
 ### Level mode
 
