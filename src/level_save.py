@@ -35,6 +35,9 @@ DEFAULT_PROGRESS = {
     "deaths_run": 0,  # 这一关这次挑战死了几次(通关或从时间线换关时清零)
     "last_exit": EXIT_CLEAN,
     "pies_ever": 0,  # 有生以来吃过几次派(第一次说 item_pie_first)
+    # 第 12 轮(旧存档没有这些字段 = 都没遇到过): 整个存档里
+    "fight_first_done": 0,  # 玩家第一次砍中他时说 fight_first(代替 fight_reload / fight_crit),只说一次
+    "phases_seen": {"p2_1": 0, "p2_2": 0, "p2_3": 0, "p3_1": 0, "p3_2": 0, "p3_3": 0},  # 每关第一次到第 2 / 3 阶段 = 原来那句固定的;之后再到 = phaseN_enter_lvM_again 里随机
 }
 
 
@@ -54,6 +57,8 @@ def clean(raw):
     raw = raw if isinstance(raw, dict) else {}
     clears = raw.get("clears")
     clears = clears if isinstance(clears, dict) else {}
+    seen = raw.get("phases_seen")
+    seen = seen if isinstance(seen, dict) else {}
     return {
         "tutorial": _choice(raw.get("tutorial"), (TUTORIAL_NEW, TUTORIAL_MIDWAY, TUTORIAL_DONE), TUTORIAL_NEW),
         "unlocked": _count(raw.get("unlocked"), LEVEL_COUNT),
@@ -63,6 +68,8 @@ def clean(raw):
         "deaths_run": _count(raw.get("deaths_run")),
         "last_exit": _choice(raw.get("last_exit"), (EXIT_CLEAN, EXIT_MIDRUN, EXIT_AFTER_DEATH), EXIT_CLEAN),
         "pies_ever": _count(raw.get("pies_ever")),
+        "fight_first_done": _count(raw.get("fight_first_done"), 1),
+        "phases_seen": {k: _count(seen.get(k), 1) for k in DEFAULT_PROGRESS["phases_seen"]},
     }
 
 
@@ -164,3 +171,18 @@ class LevelProgress(object):
 
     def record_pie(self):
         self.data["pies_ever"] += 1
+
+    # --- 第 12 轮: 整个存档只发生一次的台词记号 ---
+    @property
+    def fight_first_done(self):
+        return bool(self.data["fight_first_done"])
+
+    def mark_fight_first(self):
+        self.data["fight_first_done"] = 1
+
+    def phase_seen(self, phase, level):
+        return bool(self.data["phases_seen"].get("p%d_%d" % (phase, level), 0))
+
+    def mark_phase_seen(self, phase, level):
+        if "p%d_%d" % (phase, level) in self.data["phases_seen"]:
+            self.data["phases_seen"]["p%d_%d" % (phase, level)] = 1

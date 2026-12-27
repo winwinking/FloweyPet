@@ -19,6 +19,7 @@ entry="level" 直接打构造时给的那一关;entry="auto" 按存档决定:教
 """
 import math
 import random
+import re
 import time
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
@@ -694,10 +695,39 @@ class LevelWindow(QWidget):
         self._begin_run(returning=returning)
 
     # ------------------------------------------------------------ 脚本:一串叙述 / 小花的话
+    def _resolve_pool(self, pool):
+        """第 12 轮: 有的台词整个存档只说一次,真正说哪个池在这里换(玩家第一次砍中他 = fight_first 代替 fight_reload / fight_crit;
+        每关每阶段第一次到第 2 / 3 阶段 = 原来那句固定的 phaseN_enter_lvM,之后再到 = phaseN_enter_lvM_again 里随机)。记进存档。"""
+        pr = self.progress
+        if pool in ("fight_reload", "fight_crit") and not pr.fight_first_done and self._lines.has("fight_first"):
+            pr.mark_fight_first()
+            self._save()
+            return "fight_first"
+        m = re.fullmatch(r"phase([23])_enter_lv(\d)", pool)
+        if m:
+            ph, lv = int(m.group(1)), int(m.group(2))
+            if pr.phase_seen(ph, lv):
+                return pool + "_again" if self._lines.has(pool + "_again") else pool
+            pr.mark_phase_seen(ph, lv)
+            self._save()
+        return pool
+
     def _pool_steps(self, pool):
         """台词池 -> 步骤:text 以 * 开头的段落是叙述,其它是小花说的话。缺池/空池 = 空(安静跳过)。"""
         steps = []
-        segs = self._lines.segments_at(pool, self._pool_index[pool]) if pool in self._pool_index else self._lines.segments(pool)
+        pool = self._resolve_pool(pool)
+        ctx = self._lines.context
+        old_n = ctx.get("n")
+        if pool == "open_retry_many":
+            ctx["n"] = self.ls.deaths_run  # 第 12 轮: 这里的 {n} = 本关这次挑战的死亡次数(game over 那里的 {n} 是总死亡次数)
+        try:
+            segs = self._lines.segments_at(pool, self._pool_index[pool]) if pool in self._pool_index else self._lines.segments(pool)
+        finally:
+            if pool == "open_retry_many":
+                if old_n is None:
+                    ctx.pop("n", None)
+                else:
+                    ctx["n"] = old_n
         for seg in segs:
             if is_narration(seg["text"]):
                 steps.append(("narr", seg["text"]))

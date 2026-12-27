@@ -30,7 +30,8 @@ class LevelLines(object):
             pools = load_pools(path if path is not None else DIALOGUE_LEVELS_PATH)
         self._lines = BattleLines(pools=pools, rng=rng)
         self._rng = rng if rng is not None else random.Random()
-        self._last = {}  # 池名 -> 上一次抽到的那一条(同一个池不连续抽到同一句)
+        self._last = {}  # 池名 -> 上一次抽到的那一条的序号(换一轮洗牌时第一条不和它重复)
+        self._bags = {}  # 池名 -> 洗牌袋(还没抽的条目序号;一轮抽完才重新洗,不写进存档)
         self._logged = set()
         self.context = {}  # 台词里 {n} 这类占位符的值,见模块说明
 
@@ -71,17 +72,25 @@ class LevelLines(object):
     def pick(self, pool):
         """随机抽一条 {"text", "face"}(占位符已替换,抽不到含没值占位符的条目);缺池/空池/没有能抽的条目返回 None
         (并且每个池只记一次日志)。池里多于一条可抽时不会连续两次抽到同一条。"""
-        entries = [e for e in (self._lines.pools.get(pool) or []) if self._usable(e)]
+        all_entries = self._lines.pools.get(pool) or []
+        usable = [i for i, e in enumerate(all_entries) if self._usable(e)]
+        entries = [all_entries[i] for i in usable]
         if not entries:
             if pool not in self._logged:
                 self._logged.add(pool)
                 log_message("dialogues_levels: 池 %r 不存在或是空的(或没有能抽的条目),这一句安静跳过" % (pool,))
             return None
-        if len(entries) > 1:
-            entries = [e for e in entries if e is not self._last.get(pool)] or entries
-        entry = self._rng.choice(entries)
-        self._last[pool] = entry
-        return self._fill(entry)
+        # 第 12 轮: 洗牌袋 -- 一轮把池里能抽的条目都说一遍才重新洗(刚说过的不会马上又说;新一轮的第一条也不和上一轮最后一条相同)。
+        bag = [i for i in self._bags.get(pool, []) if i in usable]
+        if not bag:
+            bag = list(usable)
+            self._rng.shuffle(bag)
+            if len(bag) > 1 and bag[-1] == self._last.get(pool):
+                bag[0], bag[-1] = bag[-1], bag[0]
+        idx = bag.pop()
+        self._bags[pool] = bag
+        self._last[pool] = idx
+        return self._fill(all_entries[idx])
 
     def segments_at(self, pool, index):
         """按序号取池里的第 index 条(从 0 起)并拆成段落;条数不够就退回随机抽。"""

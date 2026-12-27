@@ -68,7 +68,7 @@ check("第 3 关 = 第 2 关 + orangeWall spiral orbit laser boomerang shrink",
       set(L[3].patterns) == set(L[2].patterns) | {"orangeWall", "spiral", "orbit", "laser", "boomerang", "shrink"})
 check("三关花样都是 PAT 里的 key(heal/healDrop 单独走绿颗粒)", all(k in br.BY for i in (1, 2, 3) for k in L[i].patterns))
 check("屏幕上的 LV 永远是 1", D.LV_DISPLAY == 1)
-check("台词池名清单: 85 个、无重复", len(D.POOLS) == 85 and len(set(D.POOLS)) == 85, str(len(D.POOLS)))
+check("台词池名清单: 93 个、无重复", len(D.POOLS) == 93 and len(set(D.POOLS)) == 93, str(len(D.POOLS)))
 check("叙述类池都在池清单里", set(D.NARRATION_POOLS) <= set(D.POOLS) and len(D.NARRATION_POOLS) == 8)
 
 # 回血量:第 1 关 heal 3 / healDrop 2,第 2 关 ×1.5,第 3 关 ×2,四舍五入

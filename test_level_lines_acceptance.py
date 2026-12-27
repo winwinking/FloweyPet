@@ -38,7 +38,7 @@ raw = json.loads((ROOT / "dialogues_levels.json").read_text(encoding="utf-8"))
 pool_names = {k for k in raw if not k.startswith("_")}
 check("文件有 _readme", isinstance(raw.get("_readme"), str) and raw["_readme"])
 check("池名集合 == 规则清单(level_data.POOLS)", pool_names == set(D.POOLS), str(pool_names ^ set(D.POOLS)))
-check("清单没有重复、一共 85 个(76 + 第 10 轮的 9 个:送意面 / 吃意面 / game over 的话)", len(D.POOLS) == len(set(D.POOLS)) == 85)
+check("清单没有重复、一共 93 个(76 + 第 10 轮的 9 个 + 第 12 轮的 8 个:fight_first / explain_again / 六个 phaseN_enter_lvM_again)", len(D.POOLS) == len(set(D.POOLS)) == 93)
 check("每个池都是非空数组", all(isinstance(raw[n], list) and raw[n] for n in pool_names))
 check("每条都合法(text/face 格式、数组等长)", all(battle_lines._valid_entry(e) for n in pool_names for e in raw[n]))
 manifest = json.loads((ROOT / "assets" / "faces_manifest.json").read_text(encoding="utf-8"))
@@ -122,7 +122,7 @@ check("每条 text / face 都是等长数组", not _bad_len and all(isinstance(e
 check("没有空的段落、没有只剩叙述记号的段落", all(t_.strip() not in ("", "*") for n in pool_names for e in raw[n] for t_ in e["text"]))
 check("叙述段落的表情栏是 neutral 占位(叙述不画表情)", all(f_ == "neutral" for n in pool_names for e in raw[n] for t_, f_ in zip(e["text"], e["face"]) if level_lines.is_narration(t_)))
 check("叙述类池的每一条都只有叙述", all(level_lines.is_narration(t_) for n in D.NARRATION_POOLS for e in raw[n] for t_ in e["text"]))
-check("池名集合仍然和 level_data.POOLS 一字不差(85 个)", pool_names == set(D.POOLS) and len(pool_names) == 85)
+check("池名集合仍然和 level_data.POOLS 一字不差(93 个)", pool_names == set(D.POOLS) and len(pool_names) == 93)
 check("每个池至少一条", all(raw[n] for n in pool_names))
 _multi = [n for n in pool_names if any(len(e["text"]) > 1 for e in raw[n])]
 check("多段台词是一条里的多段(一句一个表情),不是一句里塞斜杠", not any(" / " in t_ for n in pool_names for e in raw[n] for t_ in e["text"]))
@@ -144,7 +144,9 @@ check("修正: mercy_reject 拆成 饶恕？嘻嘻~ / 你在开玩笑吧~？(gri
       any(e["text"][-2:] == ["饶恕？嘻嘻~", "你在开玩笑吧~？"] and e["face"][-2:] == ["grin", "creepy"] for e in raw["mercy_reject"]))
 check("同一个池里叙述 + 小花的话 -> 每句小花的话一条,前面带它上方的叙述(threat_p1 每条第一段是叙述)",
       len(raw["threat_p1"]) >= 2 and all(level_lines.is_narration(e["text"][0]) and len(e["text"]) > 1 for e in raw["threat_p1"]))
-check("fight_reload: 每条都先出那句叙述再出回话", len(raw["fight_reload"]) >= 2 and len({e["text"][0] for e in raw["fight_reload"]}) == 1 and all(len(e["text"]) > 1 for e in raw["fight_reload"]))
+_fr = [e for e in raw["fight_reload"] if e["text"][0].startswith("*")]
+check("fight_reload: 带叙述的每条都先出同一句叙述再出回话(第 12 轮: 池里另外加了 5 条 Jo 写的、没有叙述的纯小花台词,旧: 每条都带叙述)",
+      len(_fr) >= 2 and len({e["text"][0] for e in _fr}) == 1 and all(len(e["text"]) > 1 for e in raw["fight_reload"]) and len(raw["fight_reload"]) == len(_fr) + 5)
 
 # {n} = 总死亡次数: < 2 不抽含 {n} 的那条,>= 2 才可能抽到并替换
 _n_entries = [e for e in raw["gameover_narr"] if any("{n}" in t_ for t_ in e["text"])]

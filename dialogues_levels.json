@@ -184,6 +184,46 @@
         "wink",
         "sheepish_smile"
       ]
+    },
+    {
+      "text": [
+        "哦，回来了。",
+        "刚才碎掉的感觉怎么样？"
+      ],
+      "face": [
+        "smirk",
+        "sneaky_grin"
+      ]
+    },
+    {
+      "text": [
+        "再试一次？行。",
+        "结果不会变的。"
+      ],
+      "face": [
+        "calm",
+        "evil"
+      ]
+    },
+    {
+      "text": [
+        "又来了。",
+        "我就知道你会按\"再来一次\"。"
+      ],
+      "face": [
+        "neutral",
+        "grin"
+      ]
+    },
+    {
+      "text": [
+        "嗯，你没跑。",
+        "不错。"
+      ],
+      "face": [
+        "calm",
+        "sheepish_smile"
+      ]
     }
   ],
   "open_retry_many": [
@@ -205,6 +245,34 @@
       "face": [
         "frown",
         "lie"
+      ]
+    },
+    {
+      "text": [
+        "第 {n} 次了。你真有耐心。"
+      ],
+      "face": [
+        "calm"
+      ]
+    },
+    {
+      "text": [
+        "又来？我都记不清了。",
+        "……骗你的，我记得清清楚楚。"
+      ],
+      "face": [
+        "frown",
+        "sneaky_grin"
+      ]
+    },
+    {
+      "text": [
+        "你是不是觉得死多了就能变强？",
+        "勇气可嘉"
+      ],
+      "face": [
+        "n_left_glance",
+        "smirk"
       ]
     }
   ],
@@ -414,6 +482,38 @@
       "face": [
         "neutral"
       ]
+    },
+    {
+      "text": [
+        "* Flowey 看起来心情不错。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* 弹幕落下来的节奏像是在哼歌。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* Flowey 把一颗子弹对准你，又移开了。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* Flowey 的攻击没什么杀气。"
+      ],
+      "face": [
+        "neutral"
+      ]
     }
   ],
   "turn_narr_p2": [
@@ -448,6 +548,38 @@
       "face": [
         "neutral"
       ]
+    },
+    {
+      "text": [
+        "* Flowey 在认真地瞄准你。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* 弹幕之间的缝隙越来越窄。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* Flowey 不再看着你笑了。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* 子弹的轨迹变得更难预测了。"
+      ],
+      "face": [
+        "neutral"
+      ]
     }
   ],
   "turn_narr_p3": [
@@ -478,6 +610,30 @@
     {
       "text": [
         "* ……很安静。只有子弹的声音。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* 子弹之间多了一些绿色的光点。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* Flowey 的表情看起来很疲惫。"
+      ],
+      "face": [
+        "neutral"
+      ]
+    },
+    {
+      "text": [
+        "* Flowey 似乎在等你做什么。"
       ],
       "face": [
         "neutral"
@@ -776,6 +932,58 @@
         "shocked",
         "grin"
       ]
+    },
+    {
+      "text": [
+        "——好疼。",
+        "……读档了。"
+      ],
+      "face": [
+        "shocked",
+        "grin"
+      ]
+    },
+    {
+      "text": [
+        "哇，你砍中了。真棒！",
+        "可惜没用。"
+      ],
+      "face": [
+        "shocked",
+        "smirk"
+      ]
+    },
+    {
+      "text": [
+        "疼了一秒。",
+        "现在不疼了。"
+      ],
+      "face": [
+        "frown",
+        "smile"
+      ]
+    },
+    {
+      "text": [
+        "嘶……不错的一刀。",
+        "嘻嘻"
+      ],
+      "face": [
+        "gritted_teeth",
+        "calm"
+      ]
+    },
+    {
+      "text": [
+        "你看到我掉血了吗？",
+        "你再看。",
+        "满的。"
+      ],
+      "face": [
+        "sheepish_smile",
+        "sneaky_grin",
+        "grin"
+      ]
     }
   ],
   "fight_crit": [
@@ -789,6 +997,26 @@
         "super_shocked",
         "serious",
         "grin"
+      ]
+    },
+    {
+      "text": [
+        "你知道我能读档吧？",
+        "你砍多少刀都是白砍"
+      ],
+      "face": [
+        "smirk",
+        "grin"
+      ]
+    },
+    {
+      "text": [
+        "嘶——……",
+        "好了，回到一秒前。你什么都没做到。"
+      ],
+      "face": [
+        "gritted_teeth",
+        "smirk"
       ]
     }
   ],
@@ -1132,6 +1360,36 @@
         "shocked",
         "lie"
       ]
+    },
+    {
+      "text": [
+        "嗯？你在撩我？",
+        "有意思。但是没用。"
+      ],
+      "face": [
+        "n_left_glance",
+        "smirk"
+      ]
+    },
+    {
+      "text": [
+        "你把回合用在这种事上？",
+        "随便你。反正你只有一次。"
+      ],
+      "face": [
+        "calm",
+        "sheepish_smile"
+      ]
+    },
+    {
+      "text": [
+        "你想用这种话打败我？",
+        "我见多了。"
+      ],
+      "face": [
+        "calm",
+        "smirk"
+      ]
     }
   ],
   "flirt_p2": [
@@ -1170,6 +1428,34 @@
         "really_angry",
         "frown"
       ]
+    },
+    {
+      "text": [
+        "你是不是故意在我出手的时候说？！"
+      ],
+      "face": [
+        "really_angry"
+      ]
+    },
+    {
+      "text": [
+        "……你这种话对谁都说吗？",
+        "……别回答。"
+      ],
+      "face": [
+        "frown",
+        "n_left_glance"
+      ]
+    },
+    {
+      "text": [
+        "我没有因为你说的话手软！",
+        "是这回合本来就简单！"
+      ],
+      "face": [
+        "angry",
+        "lie"
+      ]
     }
   ],
   "flirt_immune": [
@@ -1192,6 +1478,36 @@
       ],
       "face": [
         "neutral",
+        "frown"
+      ]
+    },
+    {
+      "text": [
+        "……你还在说？",
+        "你不累我都替你累了。"
+      ],
+      "face": [
+        "frown",
+        "calm"
+      ]
+    },
+    {
+      "text": [
+        "你说的每一句我都听过了。",
+        "下一招。"
+      ],
+      "face": [
+        "neutral",
+        "smirk"
+      ]
+    },
+    {
+      "text": [
+        "嗯。嗯。好。",
+        "说完了？可以打了吗？"
+      ],
+      "face": [
+        "calm",
         "frown"
       ]
     }
@@ -1545,6 +1861,34 @@
       "face": [
         "neutral",
         "worry"
+      ]
+    },
+    {
+      "text": [
+        "跑了？",
+        "我还以为你有骨气呢。"
+      ],
+      "face": [
+        "smirk",
+        "frown"
+      ]
+    },
+    {
+      "text": [
+        "下次记得关快一点。"
+      ],
+      "face": [
+        "evil"
+      ]
+    },
+    {
+      "text": [
+        "不打了？",
+        "也对，这种水平确实不用打了。"
+      ],
+      "face": [
+        "calm",
+        "smirk"
       ]
     }
   ],
@@ -2085,6 +2429,150 @@
       "face": [
         "neutral",
         "neutral"
+      ]
+    }
+  ],
+  "fight_first": [
+    {
+      "text": [
+        "……你真砍了？",
+        "你居然真的砍我了？"
+      ],
+      "face": [
+        "shocked",
+        "frown"
+      ]
+    }
+  ],
+  "explain_again": [
+    {
+      "text": [
+        "这个是特殊子弹……",
+        "欸，我为什么要教你第二次？"
+      ],
+      "face": [
+        "calm",
+        "n_left_glance"
+      ]
+    }
+  ],
+  "phase2_enter_lv1_again": [
+    {
+      "text": [
+        "又到这了。",
+        "这次不装了。"
+      ],
+      "face": [
+        "calm",
+        "serious"
+      ]
+    },
+    {
+      "text": [
+        "你知道接下来会怎样。",
+        "准备好了？"
+      ],
+      "face": [
+        "smirk",
+        "evil"
+      ]
+    }
+  ],
+  "phase2_enter_lv2_again": [
+    {
+      "text": [
+        "又来了。",
+        "这次我可不手软。"
+      ],
+      "face": [
+        "smirk",
+        "serious"
+      ]
+    }
+  ],
+  "phase2_enter_lv3_again": [
+    {
+      "text": [
+        "第三关第二阶段。",
+        "你知道有多难。"
+      ],
+      "face": [
+        "serious",
+        "evil"
+      ]
+    },
+    {
+      "text": [
+        "……",
+        "上次你死在这。这次呢？"
+      ],
+      "face": [
+        "calm",
+        "creepy"
+      ]
+    }
+  ],
+  "phase3_enter_lv1_again": [
+    {
+      "text": [
+        "……又到这了。",
+        "MERCY 你知道在哪。"
+      ],
+      "face": [
+        "neutral",
+        "frown"
+      ]
+    },
+    {
+      "text": [
+        "……你又把我打到这一步了。",
+        "……快点结束吧。"
+      ],
+      "face": [
+        "worry",
+        "frown"
+      ]
+    }
+  ],
+  "phase3_enter_lv2_again": [
+    {
+      "text": [
+        "……别拖了。你知道怎么赢。"
+      ],
+      "face": [
+        "frown"
+      ]
+    },
+    {
+      "text": [
+        "……",
+        "我不想再演了。点那个按钮。"
+      ],
+      "face": [
+        "really_sad",
+        "frown"
+      ]
+    }
+  ],
+  "phase3_enter_lv3_again": [
+    {
+      "text": [
+        "……第三关也走到这了。",
+        "……你每次都走到这。"
+      ],
+      "face": [
+        "neutral",
+        "really_sad"
+      ]
+    },
+    {
+      "text": [
+        "……我打不动了。",
+        "……你满意了？"
+      ],
+      "face": [
+        "frown",
+        "guilty"
       ]
     }
   ]
