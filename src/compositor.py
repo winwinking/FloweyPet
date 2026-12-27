@@ -41,6 +41,11 @@ from paths import (
 BASE_SCALE = 4  # the 100% tier's upscale factor
 
 
+# 静止显示时用最后一帧的表情(第 12 轮): evil 的第 0 帧和 smile 是同一张图(笑脸),写了 evil 的台词会显示成笑脸;
+# 最后一帧才是坏笑到位的那张。桌面小花和关卡窗口都从 get_face(expr, 0) 取静止的表情图,所以只改这里一处。
+STILL_LAST_FRAME = ("evil",)
+
+
 class SpriteBank:
     def __init__(self, pet_scale: float = 1.0):
         self.pet_scale = pet_scale
@@ -129,6 +134,8 @@ class SpriteBank:
 
     def get_face(self, expr: str, frame_idx: int = 0) -> QPixmap:
         expr = self._resolve_expr(expr)
+        if frame_idx == 0 and expr in STILL_LAST_FRAME:
+            frame_idx = len(self.manifest[expr]) - 1
         key = (expr, frame_idx)
         cached = self._face_cache.get(key)
         if cached is not None:
