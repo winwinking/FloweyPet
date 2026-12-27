@@ -61,6 +61,23 @@ def combo_index(round_no):
     return COMBO_LOOP_FROM + (round_no - len(L3_COMBO) - 1) % (len(L3_COMBO) - COMBO_LOOP_FROM + 1)
 
 
+# ------------------------------------------------------------------ 连放(第 11 轮)
+# 一波里的每个招式连着放 N 次、一次放完紧接着下一次(间隔 = 这个招式的 Pattern.dur),一波最长 WAVE_MAX 秒:放不下时下一次提前开始、
+# 和上一次叠着打,不砍次数。N 按招式"一下放出的颗数"分两档: 一下 >= MANY_MIN 颗算"多",否则算"少"(soul / laser 按它一下实际的颗粒数算;
+# 蓝 / 橙墙按一道墙的颗数算);下面这张表用 k=1、第 2 阶段、8 个种子的平均颗数分的(test_level_repeat_acceptance 会重新量一遍对一下)。
+# 三个阶段都按同一张表(第三阶段也不放松)。
+WAVE_MAX = 15.0
+WALL_STEP = None  # 蓝 / 橙墙连放的间隔(秒);None = 用 Pattern.dur
+MANY_MIN = 8
+REPEATS = {1: (5, 8), 2: (6, 10), 3: (8, 12)}  # 关号 -> (多, 少)
+MANY_PATTERNS = ("rain", "ring", "aimed", "fan", "soul", "burst", "spiral", "split", "orbit")
+
+
+def repeats(level, key):
+    many, few = REPEATS[level]
+    return many if key in MANY_PATTERNS else few
+
+
 # 本关"新增"的花样(用来讲规则 / 第一阶段挑温和的)
 NEW_PATTERNS = {
     1: _L1,

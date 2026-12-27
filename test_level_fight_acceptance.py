@@ -195,7 +195,7 @@ check("第一阶段暴击的演出顺序: 刀光 -> 伤害数字 -> 抖 -> 闪�
 check("演出指令的参数: 伤害 100、血条 100->0", ("damage", (100,)) in fx_ and ("hp_drop", (100, 0)) in fx_)
 check("音效顺序: slash.wav 先、damage.wav 后", [s for s in sfx_ if s in ("slash", "damage")] == ["slash", "damage"], str(sfx_))
 check("读档回满: 预览里小花血条又是 100", win._pfx["hp"] == 100.0 and win._pfx["hp_anim"] is None)
-check("读档: 下一波时长 x0.7(5 -> 3.5)、plan.loaded", win._plan.loaded and abs(win._plan.duration - 3.5) < 1e-9)
+check("读档: 下一波时长 x0.7(第 11 轮: 6.5 -> 4.55)、plan.loaded", win._plan.loaded and abs(win._plan.duration - 4.55) < 1e-9)
 win.close()
 
 win, fx_, sfx_ = fight_with(0.35)
@@ -224,7 +224,7 @@ check("MISS 没有刀光/伤害音效", not [s for s in sfx_ if s in ("slash", "
 img = win.render_frame()
 check("MISS 图画在预览里的小花图上方(物理 1x,miss.png 的像素出现)", any(img.pixelColor(x, y).red() > 0 for x in range(lw.FLOWEY_BOX[0] * 2 - 20, (lw.FLOWEY_BOX[0] + lw.FLOWEY_BOX[2]) * 2 + 20, 3) for y in range(4, lw.FLOWEY_BOX[1] * 2 - 4, 3)))
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
-check("没读档: 下一波时长是第一阶段的 5 秒", abs(win._plan.duration - 5.0) < 1e-9 and not win._plan.loaded)
+check("没读档: 下一波时长是第一阶段这一波连放 5 次 rain 的 6.5 秒(第 11 轮,原来 5 秒)", abs(win._plan.duration - 6.5) < 1e-9 and not win._plan.loaded)
 win.close()
 
 # 钻土占位演出(第二阶段 FIGHT)
@@ -319,7 +319,7 @@ check("第 4 刀出手前说 fight_warn(前 3 刀不说)", said == [False, False
 # ===================================================================== 3 一波弹幕
 win = to_wave()
 b = win._battle
-check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 5.0 and b.director.duration == 5.0)
+check("放弹幕: Battle 是这一波的计划(第 1 关第一阶段第 1 回合 = rain,第 11 轮起连放 5 次 = 6.5 秒,原来 5 秒)", win._plan.kinds == ["rain"] and win._plan.duration == 6.5 and b.director.duration == 6.5)
 check("放弹幕: 框是这一波的形状(第 1 关第一阶段第 1 回合 rain = 默认出招框 110,3,100,70)、endless=False、hp/max_hp 从 LevelState 来", tuple(b.arena.rect()) == (110.0, 3.0, 100.0, 70.0) and b.endless is False
       and b.hp == win.ls.hp == 20 and b.max_hp == 20 and b.diff["dmg"] == 3)
 check("放弹幕: 数量/速度倍率来自计划(第一阶段 0.7 / 0.85,速度再乘 LEVEL_SPEED_MULT 1.2)", abs(b.count_mult - 0.7) < 1e-9 and abs(b.fixed_mult - 0.85 * D.LEVEL_SPEED_MULT) < 1e-9)
@@ -328,7 +328,7 @@ img = win.render_frame()
 check("弹幕框白边在弹幕框位置", phys(img, (110 - 2) * 2, 40 * 2) == (255, 255, 255) and phys(img, (110 + 100 + 1) * 2, 40 * 2) == (255, 255, 255))
 st_b = win.ls.round_in_phase
 t_end = run_until(win, lambda: win.mode == lw.MODE_MENU, 20)
-check("放满 5 秒硬时长后: 结算(round_in_phase +1)、框变回文本框、回玩家回合", win.ls.round_in_phase == st_b + 1 and win._battle is None and win._last_wave is not None and win._last_wave["duration"] == 5.0)
+check("放满 6.5 秒硬时长后(第 11 轮,原来 5 秒): 结算(round_in_phase +1)、框变回文本框、回玩家回合", win.ls.round_in_phase == st_b + 1 and win._battle is None and win._last_wave is not None and win._last_wave["duration"] == 6.5)
 check("wave_end 带结算数据: 完美回合(没被打中)", win._last_wave["perfect"] is True and win._last_wave["hits"] == 0)
 check("完美回合: 连续完美数 +1", win.ls.perfect_streak == 1)
 check("回到玩家回合: 光标恢复", win.cursor().shape() != Qt.CursorShape.BlankCursor)

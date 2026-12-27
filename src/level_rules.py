@@ -165,25 +165,76 @@ def _compatible(k, chosen):
 STEP_OVERRIDE = {"burst": 3.2}
 
 
-def layout_cues(kinds, duration):
-    """把一组花样排成时间表:每种花样从 0.3 + 序号*0.7 秒起,每隔 max(dur+0.6, 1.8) 秒重复一次,
-    只放"放得下"的(开始时刻 + Pattern.dur <= duration + 0.2)。"""
+MIN_STEP = 0.3  # 叠着打时两次之间最短的间隔
+WALL_KEYS = ("blueWall", "orangeWall")
+
+
+def _step_for(start, d, n, cap, base):
+    """n 次连放: 默认每隔 base 秒一次;最后一次(开始 + dur)放不进 cap 时把间隔压短(叠着打),不砍次数。"""
+    if n <= 1:
+        return base
+    return min(base, max(MIN_STEP, (cap - start - d) / float(n - 1)))
+
+
+def build_cues(streams, cap=None):
+    """连放: streams = [(开始时刻, 花样, 次数)] -> 时间表 [(t, key)](按时刻排好)。
+    每个招式连着放"次数"次,一次放完紧接着下一次(间隔 = Pattern.dur),一波最长 cap(默认 D.WAVE_MAX)秒:放不下时间隔压短、
+    下一次提前开始和上一次叠着打。蓝墙和橙墙同时出现时不能叠(蓝要站着、橙要动): 合并成一条蓝橙交替的连放。"""
+    cap = D.WAVE_MAX if cap is None else cap
+    streams = [(float(t), key, int(n)) for t, key, n in streams]
     cues = []
-    for i, key in enumerate(kinds):
-        d = br.BY[key].dur
-        step = STEP_OVERRIDE.get(key, max(d + 0.6, 1.8))
-        t = 0.3 + i * 0.7
-        while t + d <= duration + 0.2:
-            cues.append((round(t, 3), key))
-            if key in ONCE_ONLY:
-                break
+    walls = [s for s in streams if s[1] in WALL_KEYS]
+    if len(walls) == 2 and {s[1] for s in walls} == set(WALL_KEYS):
+        streams = [s for s in streams if s[1] not in WALL_KEYS]
+        first = min(walls, key=lambda s: s[0])
+        other = [s for s in walls if s is not first][0]
+        total = first[2] + other[2]
+        d = max(br.BY[k].dur for k in WALL_KEYS)
+        step = _step_for(first[0], d, total, cap, D.WALL_STEP or d)
+        order = [first[1], other[1]]
+        left = {first[1]: first[2], other[1]: other[2]}
+        t = first[0]
+        i = 0
+        while left[first[1]] or left[other[1]]:
+            k = order[i % 2]
+            i += 1
+            if not left[k]:
+                continue
+            left[k] -= 1
+            cues.append((round(t, 3), k))
             t += step
+    for t0, key, n in streams:
+        d = br.BY[key].dur
+        base = (D.WALL_STEP or d) if key in WALL_KEYS else d
+        step = _step_for(t0, d, n, cap, base)
+        for j in range(n):
+            cues.append((round(t0 + j * step, 3), key))
     cues.sort(key=lambda c: c[0])
     return cues
 
 
+def wave_end(cues):
+    """这些 cue 里最晚的一个放完的时刻(开始 + Pattern.dur)。"""
+    return max((t + br.BY[k].dur for t, k in cues if k in br.BY), default=0.0)
+
+
+def layout_cues(kinds, level, cap=None):
+    """随机抽出来的一组花样: 第 i 种从 0.3 + i*0.7 秒起各自连放(次数见 level_data.repeats)。"""
+    return build_cues([(0.3 + i * 0.7, key, D.repeats(level, key)) for i, key in enumerate(kinds)], cap)
+
+
+def combo_cues(combo, level, duration_cap=None):
+    """第 3 关第二阶段固定连招(顺序不变): 连招表里每一项按它的次数连放;同一个花样在连招里出现几次就连放几倍,
+    合成一条从它第一次出现的时刻开始的连放(不让两条一样的叠在一起)。"""
+    first, count = {}, {}
+    for t, key in D.L3_COMBO[combo - 1]:
+        first.setdefault(key, t)
+        count[key] = count.get(key, 0) + 1
+    return build_cues([(first[k], k, D.repeats(level, k) * count[k]) for k in first], duration_cap)
+
+
 def fits(key, duration):
-    return 0.3 + br.BY[key].dur <= duration + 0.2
+    return True  # 第 11 轮起每个花样都放得下(放不下就叠着打,不砍次数)
 
 
 # ------------------------------------------------------------------ 状态机
@@ -440,8 +491,7 @@ class LevelState(object):
 
     def _duration(self):
         spec = self.spec
-        d = {PHASE_1: spec.p1_duration, PHASE_2: spec.p2_duration, PHASE_3: spec.p3_duration}[self.phase]
-        return d
+        return D.WAVE_MAX  # 第 11 轮起波长由连放决定(最长 WAVE_MAX 秒),LevelDef 里的 p*_duration 只是旧值
 
     def _combo(self):
         """现在是第 3 关第二阶段的话,返回连招表里的序号(从 1 起),否则 None。"""
@@ -479,9 +529,7 @@ class LevelState(object):
         """出手前:算这一波的计划,并消耗一次性标记(刚读档/第一阶段 MERCY/威胁/绿颗粒/出手前那句话)。"""
         spec = self.spec
         phase = self.phase
-        duration = self._duration()
-        if self.just_loaded:
-            duration = round(duration * D.JUST_LOADED_DURATION, 4)
+        duration = self._duration()  # 先是上限 WAVE_MAX,连放排好以后改成真正的波长
         k = self.difficulty_k()
         speed = 1.0 + (k - 1.0) * D.SPEED_HALF
         count = k
@@ -496,9 +544,13 @@ class LevelState(object):
         timing_rng = self.rng if combo is None else random.Random(seed)  # 额外 aimed / 绿颗粒放在什么时刻
         kinds = self._choose_kinds(script_rng, duration)
         if combo is None:
-            cues = layout_cues(kinds, duration)
+            cues = layout_cues(kinds, self.level, duration)
         else:
-            cues = [c for c in D.L3_COMBO[combo - 1] if c[0] < duration]  # 刚读档时长变短,后面的不放
+            cues = combo_cues(combo, self.level, duration)
+        duration = min(duration, round(wave_end(cues) + 0.2, 2))  # 波长 = 最后一个放完的时刻(最长 WAVE_MAX 秒)
+        if self.just_loaded:
+            duration = round(duration * D.JUST_LOADED_DURATION, 4)
+            cues = [c for c in cues if c[0] < duration - 0.3]  # 刚读档时长变短,后面的不放
         # 威胁:每个下一波额外加一组 aimed(不算进 k,不带偏移)
         for _ in range(self.threat_extra):
             t = round(timing_rng.uniform(0.5, max(0.5, duration - 1.7)), 2)

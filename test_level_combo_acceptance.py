@@ -39,9 +39,9 @@ for level, want in ((2, ["blueWall", "homing", "burst"]), (3, ["orangeWall", "la
     got = [at(level, 1, r).plan_wave(random.Random(r)).kinds for r in (1, 2, 3)]
     check("第 %d 关第一阶段固定: %s" % (level, " / ".join(want)), got == [[k] for k in want], str(got))
 p = at(2, 1, 1, flirted_p1=True).plan_wave(random.Random(1))
-check("蓝颗粒第一次在第一阶段,只放一堵墙(温和),配 new_pellet_blue", p.pre_say == "new_pellet_blue" and [c[1] for c in p.cues] == ["blueWall"] and p.speed < 1.0, "%s %s" % (p.pre_say, p.cues))
+check("蓝颗粒第一次在第一阶段,只放蓝墙(温和;第 11 轮起连放,次数按 D.repeats),配 new_pellet_blue", p.pre_say == "new_pellet_blue" and {c[1] for c in p.cues} == {"blueWall"} and len(p.cues) == D.repeats(2, "blueWall") and p.speed < 1.0, "%s %s" % (p.pre_say, p.cues))
 p = at(3, 1, 1, flirted_p1=True).plan_wave(random.Random(1))
-check("橙颗粒第一次在第一阶段,配 new_pellet_orange", p.pre_say == "new_pellet_orange" and [c[1] for c in p.cues] == ["orangeWall"])
+check("橙颗粒第一次在第一阶段,配 new_pellet_orange", p.pre_say == "new_pellet_orange" and {c[1] for c in p.cues} == {"orangeWall"} and len(p.cues) == D.repeats(3, "orangeWall"))
 
 # ================================================================ 固定连招
 check("连招表至少 8 回合,每回合 2~3 种花样,时刻递增且在 9 秒内", len(D.L3_COMBO) >= 8
@@ -51,7 +51,7 @@ loop = sets[D.COMBO_LOOP_FROM - 1:]
 check("相邻回合没有相同花样,循环接缝处也没有", all(not (a & b) for a, b in zip(sets, sets[1:])) and not (loop[-1] & loop[0]))
 check("第 8 回合以后循环第 6~8 回合", [D.combo_index(n) for n in range(1, 16)] == [1, 2, 3, 4, 5, 6, 7, 8, 6, 7, 8, 6, 7, 8, 6])
 p = at(3, 2, 1).plan_wave(random.Random(1))
-check("第 1 回合照表放,时长 9 秒", p.combo == 1 and p.duration == 9.0 and [tuple(c) for c in p.cues] == [tuple(c) for c in D.L3_COMBO[0]], str(p.cues))
+check("第 1 回合照表放(第 11 轮: 每项按次数连放、波长由连放决定,最长 15 秒)", p.combo == 1 and p.duration == min(D.WAVE_MAX, round(lr.wave_end(lr.combo_cues(1, 3)) + 0.2, 2)) and [tuple(c) for c in p.cues] == [tuple(c) for c in lr.combo_cues(1, 3)], str(p.cues))
 check("第 9 回合 = 表里第 6 条", at(3, 2, 9).plan_wave(random.Random(1)).combo == 6)
 check("别的关/阶段不走连招", at(2, 2, 1).plan_wave(random.Random(1)).combo is None and at(3, 3, 1).plan_wave(random.Random(1)).seed is None)
 
@@ -71,7 +71,7 @@ def trace(seed_state, script_seed, threat):
 
 check("死了重来完全一样: 换掉两个随机源,时间表(含威胁的 aimed、绿颗粒)和颗粒轨迹都不变", trace(1, 2, 2) == trace(99, 77, 2))
 loaded = at(3, 2, 1, just_loaded=True).plan_wave(random.Random(1))
-check("刚读档时长 x0.7: 超出时长的那几个不放", loaded.duration == 6.3 and all(c[0] < 6.3 for c in loaded.cues) and loaded.cues)
+check("刚读档时长 x0.7: 超出时长的那几个不放(第 11 轮: 正常波长 x0.7)", abs(loaded.duration - round(at(3, 2, 1).plan_wave(random.Random(1)).duration * 0.7, 4)) < 1e-9 and all(c[0] < loaded.duration for c in loaded.cues) and loaded.cues)
 hi, lo = at(3, 2, 1, k_override=1.3).plan_wave(random.Random(1)), at(3, 2, 1, k_override=0.7).plan_wave(random.Random(1))
 check("难度系数照常作用在数量/速度上", hi.count > lo.count and hi.speed > lo.speed)
 

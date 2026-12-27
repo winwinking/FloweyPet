@@ -135,16 +135,17 @@ for _rnd in range(1, 25):
     _plan = _st.plan_wave(random.Random(_rnd))
     _idx = D.combo_index(_rnd)
     _script = D.L3_COMBO[_idx - 1]
-    _want = [c for c in _script if c[0] < _plan.duration]
+    _want = [c for c in lr.combo_cues(_idx, 3) if c[0] < _plan.duration]  # 第 11 轮: 连招里每一项连放,时刻由 combo_cues 排
+    _keys = {c[1] for c in _script}
     for _c in _plan.cues:
-        if _c[1] in ("ring", "orbit", "soul") and _c not in _want:
+        if _c[1] in ("ring", "orbit", "soul") and (_c not in _want or _c[1] not in _keys):
             _combo_ok = False
     _got = [c for c in _plan.cues if c[1] in ("ring", "orbit", "soul")]
     _exp = [c for c in _want if c[1] in ("ring", "orbit", "soul")]
     if _got != _exp:
         _combo_ok = False
     _combo_where.update(c[1] for c in _got)
-check("第 3 关第二阶段固定连招里 ring/orbit/soul 只出现在脚本写好的位置(24 个回合,含循环;连招里有 orbit)", _combo_ok and "orbit" in _combo_where, str(_combo_where))
+check("第 3 关第二阶段固定连招里 ring/orbit/soul 只出现在连招里写了它们的回合、时刻是 combo_cues 排好的(24 个回合,含循环;连招里有 orbit)", _combo_ok and "orbit" in _combo_where, str(_combo_where))
 
 print()
 if FAILURES:
