@@ -672,9 +672,12 @@ class LevelWindow(QWidget):
         self.run_event.emit("timeline", {})
 
     def _pick_from_timeline(self, level):
+        # 第 10 轮: 打开关卡模式都先进时间线。从时间线选回存档里那一关(上次在这一关中途关了 / 死了关的)= 回到那一关:
+        # 开场台词走"回来"那套(打到一半关了再回来 / 死了关了再回来),deaths_run 照旧接着算(放水照旧);选了别的关就按那一关自己的状态开场。
+        returning = (self.progress.run_level == level and self.progress.last_exit in (level_save.EXIT_MIDRUN, level_save.EXIT_AFTER_DEATH))
         self._reset_window_state()
         self._new_state(level)
-        self._begin_run()
+        self._begin_run(returning=returning)
 
     # ------------------------------------------------------------ 脚本:一串叙述 / 小花的话
     def _pool_steps(self, pool):

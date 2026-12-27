@@ -118,8 +118,8 @@ class LevelProgress(object):
         """打开关卡模式时去哪:(OPEN_TUTORIAL, 0) / (OPEN_RESUME, 第几关) / (OPEN_TIMELINE, 0)。"""
         if self.tutorial != TUTORIAL_DONE:
             return (OPEN_TUTORIAL, 0)
-        if self.last_exit in (EXIT_MIDRUN, EXIT_AFTER_DEATH) and self.run_level > 0:
-            return (OPEN_RESUME, self.run_level)
+        # 第 10 轮: 教学关做完以后每次打开都先进时间线(以前上次在某一关中途关掉会直接回到那一关 = OPEN_RESUME)。
+        # 存档里的 run_level / deaths_run / last_exit 还照旧记着(挑战中途的死亡次数不丢,从时间线再进同一关会接着算)。
         return (OPEN_TIMELINE, 0)
 
     # --- 写 ---
