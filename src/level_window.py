@@ -104,6 +104,10 @@ SLASH_FRAME_S = 0.07  # 刀光每帧
 GO_MIN_H = 212  # game over 画面需要的窗口高度(逻辑): 大字 120 + 叙述 + 两行选项 + 边距。框只有 70 高,窗口比它矮,这时临时撑高
 GO_IMG_H = 120  # gameover.png 的高(逻辑像素;图是 640x240 物理,1x 画)
 GO_ROW_H = 18
+GO_TEXT_X = 20  # game over 下面小花的话: 左边界(逻辑像素)
+GO_TEXT_W = 280  # 一行的宽度(逻辑像素);一页最多 GO_TEXT_LINES 行
+GO_TEXT_LINES = 2
+GO_ARROW_BLINK_S = 0.4  # 翻页小三角一亮一灭的半周期
 FLOWEY_BOX = (137, 58, 45, 53)  # 预览用的小花图在窗口里的位置(窗口逻辑坐标;底边 y=111 = 地面)。x 是名义值: 真正的 x 按这一帧图里
 # 有颜色的像素算,让小花身体的水平中心对准框的中心 160(见 LevelWindow._flowey_x0f),和桌面上的小花一个规则
 BUBBLE_PREVIEW_X = 192  # 预览里白气泡主体的左边和宽(尖角在它左边,指向小花)
@@ -210,6 +214,16 @@ class LevelWindow(QWidget):
         self._narr_pages = []
         self._narr_page = 0
         self._narr_shown = 0.0
+
+        # game over 下面小花说的话(第 10 轮): None = 没有(教学关 / 缺池时用老的一行叙述)
+        self._go_pages = None
+        self._go_page = 0
+        self._go_shown = 0.0
+        self._go_t = 0.0  # 翻页小三角闪烁用的时间
+        self._go_bag = []  # 第 4 次死亡起的洗牌袋(池里每条的序号)
+        self._go_last = None
+        self._go_rng = random.Random()
+        self.go_overflow = []  # 超过一页放不下、被自动按宽度分页的原文(给检查用)
 
         # 脚本(一串步骤)
         self._steps = []
@@ -970,6 +984,8 @@ class LevelWindow(QWidget):
             return
         label = rows[i][0]
         k = self._rows_kind
+        if self._gameover_view() and not self._go_options_visible():
+            return
         self._ui("select")
         if k == "act":
             ls = self.ls
@@ -1256,7 +1272,15 @@ class LevelWindow(QWidget):
         self._dying = None
         self._sfx("gameover")
         self.morph_to(TEXT_BOX)
-        self._show_rows("tut_over" if self._tut is not None else "over", MODE_OVER, "gameover_narr")
+        self._go_pages = None
+        entry = self._go_pick_entry() if self._tut is None else None
+        self._show_rows("tut_over" if self._tut is not None else "over", MODE_OVER, "" if entry else "gameover_narr")
+        if entry:  # 关卡里死了: 下面是小花翻页说的话(没有表情、没有小花的图);教学关 / 缺池走老的一行叙述
+            texts = entry["text"]
+            self._go_pages = self._go_make_pages(texts if isinstance(texts, list) else [texts])
+            self._go_page = 0
+            self._go_shown = 0.0
+            self._go_t = 0.0
         self.run_event.emit("over", {"level": self.ls.level})
 
     def _reset_window_state(self):
@@ -1271,6 +1295,7 @@ class LevelWindow(QWidget):
         self._mercy_hold_normal = False
         self._bar = None
         self._rows_kind = None
+        self._go_pages = None
         self._bubble = None
         self._flowey_face = "neutral"
         self._pfx = self._new_pfx()
@@ -1349,6 +1374,7 @@ class LevelWindow(QWidget):
         elif self.mode == MODE_DYING:
             self._advance_dying(dt)
         self._advance_narr(dt)
+        self._advance_go(dt)
         self._advance_wait(dt)
         if self._bubble is not None:
             self._advance_bubble_typing(dt)
@@ -1368,6 +1394,78 @@ class LevelWindow(QWidget):
                 done, self._morph_done = self._morph_done, None
                 if done is not None:
                     done()
+
+    # ------------------------------------------------------------ game over 的话(翻页)
+    def _go_pick_entry(self):
+        """第 1 / 2 / 3 次死亡各一句固定的;第 4 次起从池里洗牌袋抽(一轮抽完才重洗,不连续两次一样)。没有池返回 None。"""
+        n = self.progress.deaths_total
+        pools = self._lines.pools
+        if 1 <= n <= 3:
+            entries = pools.get("gameover_say_%d" % n)
+            return entries[0] if entries else None
+        entries = pools.get("gameover_say_pool")
+        if not entries:
+            return None
+        if not self._go_bag:
+            bag = list(range(len(entries)))
+            self._go_rng.shuffle(bag)
+            if len(bag) > 1 and bag[-1] == self._go_last:
+                bag[0], bag[-1] = bag[-1], bag[0]
+            self._go_bag = bag
+        self._go_last = self._go_bag.pop()
+        return entries[self._go_last]
+
+    def _go_make_pages(self, texts):
+        """每页以 "* " 开头(原稿没有就补上、有了不重复),{n} = 总死亡次数。放不下一页(GO_TEXT_LINES 行)的按宽度自动分页。"""
+        n = str(self.progress.deaths_total)
+        pages = []
+        for raw in texts:
+            s = raw.replace("{n}", n).strip()
+            if s.startswith("*"):
+                s = s[1:].lstrip()
+            lines = self._wrap("* " + s, GO_TEXT_W)
+            if len(lines) > GO_TEXT_LINES:
+                self.go_overflow.append(raw)
+            for i in range(0, len(lines), GO_TEXT_LINES):
+                chunk = lines[i:i + GO_TEXT_LINES]
+                if i > 0:
+                    chunk[0] = "* " + chunk[0]
+                pages.append("\n".join(chunk))
+        return pages
+
+    def _go_options_visible(self):
+        """再来一次 / 退出 什么时候出现: 没有翻页的话(教学关 / 老路径)一直在;有的话要最后一页打完。"""
+        if self._go_pages is None:
+            return True
+        return self._go_page >= len(self._go_pages) - 1 and self._go_shown >= len(self._go_pages[-1])
+
+    def _go_arrow_shown(self):
+        """右下角的小三角: 后面还有页、而且这一页已经打完。"""
+        return (self._go_pages is not None and self._go_page + 1 < len(self._go_pages)
+                and self._go_shown >= len(self._go_pages[self._go_page]))
+
+    def _go_press(self):
+        """确认键 / 点一下: 这一页还在打字 -> 打完;打完了 -> 翻到下一页;最后一页打完选项自己就出来了。"""
+        if self._go_pages is None:
+            return
+        page = self._go_pages[self._go_page]
+        if self._go_shown < len(page):
+            self._go_shown = float(len(page))
+        elif self._go_page + 1 < len(self._go_pages):
+            self._go_page += 1
+            self._go_shown = 0.0
+
+    def _advance_go(self, dt):
+        if self._go_pages is None or not self._gameover_view():
+            return
+        self._go_t += dt
+        page = self._go_pages[self._go_page]
+        if self._go_shown < len(page):
+            before = int(self._go_shown)
+            self._go_shown = min(float(len(page)), self._go_shown + NARR_CPS * dt)
+            if self._voice_play is not None and not self._closing:
+                for ch in page[before:int(self._go_shown)]:
+                    self._voice_play("talk", ch)  # 小花平时说话的声音(snd_floweytalk1)
 
     def _advance_narr(self, dt):
         if self._morphing():
@@ -1438,6 +1536,11 @@ class LevelWindow(QWidget):
         if self.mode == MODE_BAR:
             if key in KEY_OK and self._bar is not None and self._bar["stop"] is None:
                 self._bar_stop(lr.cursor_x(self._bar["t"], BAR_W))
+            event.accept()
+            return
+        if self._gameover_view() and not self._go_options_visible():
+            if key in KEY_OK:
+                self._go_press()  # 翻页期间: 打完这页 / 下一页;选项还没出来,不会点到"再来一次"
             event.accept()
             return
         if self.mode in ROW_MODES:
@@ -1651,6 +1754,9 @@ class LevelWindow(QWidget):
             self._ui("select")
             self.close()
             return
+        if self._gameover_view() and not self._go_options_visible():
+            self._go_press()
+            return
         if self.mode in ROW_MODES:
             for i, r in enumerate(self._row_rects()):
                 if r.contains(pt):
@@ -1804,16 +1910,43 @@ class LevelWindow(QWidget):
         """原版 GAME OVER 大字 + 一行叙述 + 选项(选中项前面放红心);黑底,别的都不画。"""
         img_y, narr_y, row0 = self._go_layout()
         self._phys_image(p, self._assets.gameover, 0, img_y * SCALE)
-        if self._narr_pages:
+        if self._go_pages is not None:
+            shown = self._go_pages[self._go_page][:int(self._go_shown)]
+            for i, line in enumerate(shown.split("\n")[:GO_TEXT_LINES]):
+                self._text(p, line, GO_TEXT_X, narr_y + i * 14, FS, WHITE, "left")
+            if self._go_arrow_shown() and int(self._go_t / GO_ARROW_BLINK_S) % 2 == 0:
+                self._draw_go_arrow(p, narr_y)
+        elif self._narr_pages:
             lines = self._narr_pages[0].split("\n")
             for i, line in enumerate(lines[:2]):
                 self._text(p, line, 160, narr_y + i * 14, FS, WHITE, "center")
+        if not self._go_options_visible():
+            return
         for i, ((label, enabled), r) in enumerate(zip(self._rows(), self._row_rects())):
             sel = i == self._row_sel and enabled
             self._text(p, label, 160, r.y() + 13, FS, YELLOW if sel else WHITE, "center")
             if sel:
                 w = self._text_width(label)
                 self._phys_image(p, self._battle_assets.heart, int((160 - w / 2.0 - 22) * SCALE), int((r.y() + HEART_DY) * SCALE))
+
+    def _go_arrow_rect(self, narr_y):
+        """翻页小三角(逻辑坐标): 文字区右下角,比字小(6 x 5)。"""
+        right = GO_TEXT_X + GO_TEXT_W
+        bottom = narr_y + (GO_TEXT_LINES - 1) * 14 + 3
+        return QRectF(right - 6, bottom - 5, 6, 5)
+
+    def _draw_go_arrow(self, p, narr_y):
+        r = self._go_arrow_rect(narr_y)
+        p.save()
+        p.resetTransform()
+        k = SCALE
+        y0 = (r.y() + self._draw_oy) * k
+        from PyQt6.QtGui import QPolygonF
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(WHITE))
+        p.drawPolygon(QPolygonF([QPointF(r.x() * k, y0), QPointF((r.x() + r.width()) * k, y0),
+                                 QPointF((r.x() + r.width() / 2.0) * k, y0 + r.height() * k)]))
+        p.restore()
 
     def _in_fight_view(self):
         """要不要画 LV/HP 行、按钮、预览里的小花占位框(时间线画面上都没有)。"""

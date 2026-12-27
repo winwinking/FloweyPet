@@ -99,6 +99,15 @@ def adv(win, seconds):
         win.advance(DT)
 
 
+def flip(win):
+    """第 10 轮: game over 下面小花的话要先翻完(打完 -> 按确认翻页),最后一页打完选项才出来。"""
+    for _ in range(12):
+        adv(win, 2.0)
+        if win._go_options_visible():
+            return
+        key(win, Qt.Key.Key_Z)
+
+
 def run_until(win, cond, max_s=40.0):
     t = 0.0
     while not cond():
@@ -326,6 +335,7 @@ to_menu(win)
 press_button(win, 3)
 run_until(win, lambda: win.mode == lw.MODE_END)
 check("最后一关通关: 没有'下一关',只有 回时间线 + 退出", win._rows() == [("回时间线", True), ("退出", True)])
+flip(win)
 closed = []
 win.closed.connect(lambda: closed.append(1))
 key(win, Qt.Key.Key_Down)
@@ -368,11 +378,12 @@ check("碎片飞散(受重力往下)", [s["y"] for s in win._dying["shards"]] !=
 img = win.render_frame()
 check("碎片画出来了", any(phys(img, s["x"] * 2 + dx, s["y"] * 2 + dy)[0] > 200 for s in win._dying["shards"] for dx in range(-8, 9, 2) for dy in range(-8, 9, 2)))
 run_until(win, lambda: win.mode == lw.MODE_OVER)
-check("game over: gameover.wav、叙述框 gameover_narr、选项 再来一次/退出", "gameover" in sfx and narr_is(win, "* 你被打倒了") and win._rows() == [("再来一次", True), ("退出", True)])
+check("game over: gameover.wav、小花的话 gameover_say_1(第 1 次死)、选项 再来一次/退出", "gameover" in sfx and win._go_pages is not None and win._go_pages[0] == "* （占位：gameover_say_1）" and win._rows() == [("再来一次", True), ("退出", True)])
 check("game over 之后发 over 事件", events[-1][0] == "over")
 adv(win, 2.0)
 check("game over: 框回到文本框(16,3,288,70)", [round(v) for v in win.arena_rect] == [16, 3, 288, 70])
 check("game over 画面不画颗粒/红心(战斗已清掉)", win._battle is None and win._dying is None)
+flip(win)
 key(win, Qt.Key.Key_Z)
 check("再来一次: 停掉 game over 音乐、发 retry 事件", stops == [1] and events[-1][0] == "retry" and events[-1][1]["deaths_run"] == 1)
 check("再来一次: 先说固定旁白 `* 你充满了决心。`", narr_is(win, "* 你充满了决心。"))
@@ -387,6 +398,7 @@ press_button(win, 0)
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
 kill(win)
 run_until(win, lambda: win.mode == lw.MODE_OVER)
+flip(win)
 key(win, Qt.Key.Key_Z)
 check("死第 2 次后 deaths_run=2,k 减 0.05", win.ls.deaths_run == 2 and abs(win.ls.difficulty_k() - 0.95) < 1e-6)
 win.close()
@@ -398,6 +410,7 @@ press_button(win, 0)
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
 kill(win)
 run_until(win, lambda: win.mode == lw.MODE_OVER)
+flip(win)
 key(win, Qt.Key.Key_Z)
 key(win, Qt.Key.Key_Z)
 key(win, Qt.Key.Key_Z)
@@ -411,6 +424,7 @@ press_button(win, 0)
 run_until(win, lambda: win.mode == lw.MODE_WAVE)
 kill(win)
 run_until(win, lambda: win.mode == lw.MODE_OVER)
+flip(win)
 closed = []
 win.closed.connect(lambda: closed.append(1))
 key(win, Qt.Key.Key_Down)

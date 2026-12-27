@@ -131,7 +131,7 @@ win = battle_preview.make_level_window(args)
 win._click_grace_s = 0.0
 check("预览窗口: 关卡 1、无敌、不置顶、种子", win.ls.level == 1 and win._god and not win.is_pinned() and win._seed == 3)
 check("预览窗口: 直接在第二阶段第 2 回合、k 被强制成 1.2", win.ls.phase == 2 and win.ls.round_in_phase == 1 and abs(win.ls.difficulty_k() - 1.2) < 1e-9)
-check("预览窗口: 读的是真的 dialogues_levels.json(81 个池)", len(win._lines.pools) == 81)
+check("预览窗口: 读的是真的 dialogues_levels.json(85 个池)", len(win._lines.pools) == 85)
 check("预览窗口固定 scale=2(640x600 物理)", win.scale_px == 2)
 win.start()
 run_until(win, lambda: win.mode == lw.MODE_MENU)

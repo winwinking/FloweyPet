@@ -210,6 +210,12 @@ run_until(win, lambda: win.mode == lw.MODE_WAVE)
 kill(win)
 check("死亡立即写盘: after_death、两个死亡计数 +1", prog.last_exit == "after_death" and prog.deaths_total == 1 and prog.deaths_run == 1 and win.saves[-1]["last_exit"] == "after_death")
 run_until(win, lambda: win.mode == lw.MODE_OVER)
+for _ in range(12):
+    for _ in range(120):
+        win.advance(DT)
+    if win._go_options_visible():
+        break
+    key(win, Qt.Key.Key_Z)  # 第 10 轮: 先把 game over 的话翻完
 key(win, Qt.Key.Key_Z)
 check("再来一次立即写盘: midrun", prog.last_exit == "midrun" and win.saves[-1]["last_exit"] == "midrun")
 win.close()

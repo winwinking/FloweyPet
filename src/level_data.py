@@ -222,7 +222,7 @@ POOLS = (
     "fight_miss_self fight_reload fight_crit fight_dodge fight_take fight_warn ending_bored "
     "check_p1 check_p2 check_p3 check_flustered check_lowhp check_reply threat_p1 threat_p2 threat_p3 "
     "flirt_p1 flirt_p2 flirt_immune flirt_p3 flirt_counter "
-    "item_pie_first item_pie item_empty gift_pasta_say_p1 gift_pasta_say_p2 gift_pasta_say_p3 gift_pasta_narr item_pasta_eat "
+    "item_pie_first item_pie item_empty gift_pasta_say_p1 gift_pasta_say_p2 gift_pasta_say_p3 gift_pasta_narr item_pasta_eat gameover_say_1 gameover_say_2 gameover_say_3 gameover_say_pool "
     "mercy_reject mercy_shatter_first mercy_broken_press spare_lv1 spare_lv2 spare_lv3 spare_first_try "
     "spare_finally spare_replay "
     "execute_p1 execute_p2 execute_p3 gameover_narr "
