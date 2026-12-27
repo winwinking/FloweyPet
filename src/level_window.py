@@ -1668,18 +1668,52 @@ class LevelWindow(QWidget):
         p.drawText(QPoint(px, py), s)
         p.restore()
 
+    @staticmethod
+    def _wrap_tokens(para):
+        """切成换行的最小单位: 一串连续的英文字母 / 数字 / 标点(中间没有空格)算一个词,不拆;空格单独一块;汉字等其它字符一个字一块(逐字换行)。"""
+        toks, word = [], ""
+        for ch in para:
+            if ch == " " or ord(ch) > 0x2E7F or ch in "\t":
+                if word:
+                    toks.append(word)
+                    word = ""
+                toks.append(ch)
+            else:
+                word += ch
+        if word:
+            toks.append(word)
+        return toks
+
     def _wrap(self, s, max_w):
+        """按宽度折行: 英文在空格处换("Howdy! I'm FLOWEY." 不会断成 FLOWE / Y),单词比一整行还长才硬拆;中文逐字换。行首不留空格。"""
         lines = []
         for para in s.split("\n"):
             cur = ""
-            for ch in para:
-                t = cur + ch
-                if self._text_width(t) > max_w and cur:
-                    lines.append(cur)
-                    cur = ch
-                else:
+            for tok in self._wrap_tokens(para):
+                if tok == " " and not cur:
+                    continue  # 折行后行首的空格不要
+                t = cur + tok
+                if self._text_width(t.rstrip(" ")) <= max_w:
                     cur = t
-            lines.append(cur)
+                    continue
+                if tok == " ":  # 空格放不下: 这一行到此为止,空格丢掉
+                    lines.append(cur)
+                    cur = ""
+                    continue
+                if cur.strip():
+                    lines.append(cur.rstrip(" "))
+                    cur = ""
+                # 这个词自己占不满也许放得下一行; 放不下(比一行还长)才逐字硬拆
+                if self._text_width(tok) <= max_w:
+                    cur = tok
+                    continue
+                for ch in tok:
+                    if cur and self._text_width(cur + ch) > max_w:
+                        lines.append(cur)
+                        cur = ch
+                    else:
+                        cur += ch
+            lines.append(cur.rstrip(" "))
         return lines
 
     def _phys_image(self, p, img, x, y):
