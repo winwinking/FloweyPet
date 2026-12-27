@@ -1774,6 +1774,7 @@ class LevelWindow(QWidget):
         self._draw_oy = 0.0
         if not self._attached:
             self._draw_flowey_preview(p)
+            self._draw_speaker_pellets(p)
         self._draw_overlay(p)
         self._draw_close(p)
         p.end()
@@ -1871,9 +1872,26 @@ class LevelWindow(QWidget):
         p.save()
         p.setClipRect(QRect(bx, by, bw, bh))
         self._draw_warnings(p, snap)
-        self._draw_pellets(p, snap)
+        self._draw_pellets(p, snap, speaker=False)  # 不是从小花发出的: 只在框里画
         p.restore()
         self._draw_soul(p, snap)
+
+    def _draw_speaker_pellets(self, p):
+        """从小花(发射点)发出的颗粒(fan 等): 在小花和框之间那一段也画出来,看得见它们从小花那里飞进框。画在小花图下面一条之外、
+        白气泡之上(小花图画完以后再画,所以盖在小花图上: 出生点在他身上也看得见)。裁剪: 左右仍限在框的宽度内、框下面照旧裁掉,
+        只把上沿放宽到窗口最上面。判定不变(红心只在框里,框外的颗粒打不到人)。p 此时在窗口坐标(没有 view 偏移)。"""
+        if self._battle is None or self._morphing() or self._gameover_view():
+            return
+        snap = self._battle.snapshot()
+        if not any(pv.from_speaker for pv in snap.pellets):
+            return
+        bx, by, bw, bh = [int(round(v)) for v in self._cur_arena_rect()]
+        voy = self._view_oy()
+        p.save()
+        p.translate(0, voy)
+        p.setClipRect(QRect(bx, -voy, bw, by + bh + voy))
+        self._draw_pellets(p, snap, speaker=True)
+        p.restore()
 
     def _draw_warnings(self, p, snap):
         color = QColor(YELLOW)
@@ -1888,9 +1906,12 @@ class LevelWindow(QWidget):
                 for y in range(min(y1, y2), max(y1, y2), 7):
                     p.fillRect(x1, y, 1, 4, color)
 
-    def _draw_pellets(self, p, snap):
+    def _draw_pellets(self, p, snap, speaker=None):
+        """speaker: None = 全画;False = 只画不是从小花发出的;True = 只画从小花发出的。"""
         blink_off = int(math.floor(snap.el * 10)) % 2 == 0
         for pv in snap.pellets:
+            if speaker is not None and bool(pv.from_speaker) != speaker:
+                continue
             if pv.waiting and blink_off:
                 continue
             img = self._battle_assets.pellet(pv.color)

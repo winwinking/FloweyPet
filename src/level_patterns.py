@@ -112,7 +112,7 @@ def _task_fan(bt, p):
     n = bt.count(T["n"])
     for i in range(n):
         a = base + (i - (n - 1) / 2.0) * T["step"] + (T["step"] / 2.0 if r else 0)
-        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0)
+        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0, from_speaker=True)
 
 
 # ------------------------------------------------------------------ wall

@@ -115,7 +115,7 @@ EV_DEATH = "death"
 EV_NEW_RECORD = "new_record"
 
 Event = namedtuple("Event", "kind data")
-PelletView = namedtuple("PelletView", "x y ang color size waiting owner")
+PelletView = namedtuple("PelletView", "x y ang color size waiting owner from_speaker", defaults=(False,))
 Snapshot = namedtuple(
     "Snapshot",
     "running over el hp max_hp iframe best god difficulty arena soul_x soul_y blue moving "
@@ -139,7 +139,7 @@ class Speaker(object):
 class Pellet(object):
     __slots__ = (
         "x", "y", "vx", "vy", "ax", "ay", "age", "ang", "color", "size", "owner",
-        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal", "burst_k",
+        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal", "burst_k", "from_speaker",
     )
 
     def __init__(self, x, y, vx, vy, **extra):
@@ -154,6 +154,7 @@ class Pellet(object):
         self.color = "white"
         self.size = 1
         self.owner = 0
+        self.from_speaker = False  # True = 从小花(发射点)出生的: 关卡窗口里在"小花和框顶之间"那一段也画出来(判定不变)
         self.wait = None  # 不为 None = 停顿突袭里还没动、也不碰撞的颗粒
         self.orbit = None
         self.home = 0.0
@@ -486,7 +487,7 @@ def _task_fan(bt, p):
     n = bt.count(7)
     for i in range(n):
         a = base + (i - (n - 1) / 2.0) * 0.16 + (0.08 if r else 0)
-        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0)
+        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0, from_speaker=True)
 
 
 def _wall_line(bt, color, hole, speed_k):
@@ -1048,7 +1049,7 @@ class Battle(object):
             iframe=self.iframe, best=self.best, god=self.god, difficulty=self.difficulty,
             arena=self.arena.rect(), soul_x=self.soul.x, soul_y=self.soul.y, blue=self.soul.blue,
             moving=self.soul.moving,
-            pellets=tuple(PelletView(p.x, p.y, p.ang, p.color, p.size, p.wait is not None, p.owner) for p in self.pellets),
+            pellets=tuple(PelletView(p.x, p.y, p.ang, p.color, p.size, p.wait is not None, p.owner, p.from_speaker) for p in self.pellets),
             warnings=tuple((w["line"], w["t"]) for w in self.warnings),
             active_names=tuple(names), breather=self.director.is_breather(),
             flash=self.flash, flash_t=max(0.0, self.flash_t), spawn_count=self.spawn_count,

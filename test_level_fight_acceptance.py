@@ -453,7 +453,16 @@ win.advance(0.001)
 img = win.render_frame()
 p_ = BASSETS.pellet("white")
 check("颗粒画在框里(白色)", any(phys(img, 150 * 2 + dx, 30 * 2 + dy) == (255, 255, 255) for dx in range(-6, 7) for dy in range(-6, 7)))
-check("框外面的颗粒被框裁掉(x=20 在框左边 110 之外)", all(phys(img, 20 * 2 + dx, 30 * 2 + dy) == (0, 0, 0) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)))
+check("不是从小花发出的颗粒在框外被裁掉(x=20 在框左边 110 之外)", all(phys(img, 20 * 2 + dx, 30 * 2 + dy) == (0, 0, 0) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)))
+b.add(160.0, -6.0, 0, 0, from_speaker=True)  # 从小花发出、在小花和框顶之间(框顶 y=3 以上,视图坐标 -6 = 窗口里小花脚下偏上)
+b.add(20.0, -6.0, 0, 0, from_speaker=True)  # 从小花发出、但在框左边之外: 左右两侧照旧裁掉
+b.add(160.0, 140.0, 0, 0, from_speaker=True)  # 框下面照旧裁掉
+win.advance(0.001)
+img = win.render_frame()
+check("从小花发出、在小花和框顶之间的颗粒画出来了(白色)", any(phys(img, 160 * 2 + dx, -6 * 2 + dy) == (255, 255, 255) for dx in range(-6, 7) for dy in range(-6, 7)))
+check("从小花发出的颗粒左右两侧仍裁掉(x=20)、框下面仍裁掉(y=140)", all(phys(img, 20 * 2 + dx, -6 * 2 + dy) != (255, 255, 255) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)) and all(phys(img, 160 * 2 + dx, 140 * 2 + dy) == (0, 0, 0) for dx in range(-6, 7, 2) for dy in range(-6, 7, 2)))
+b.pellets = [q for q in b.pellets if not q.from_speaker]
+check("判定不变: 框外的颗粒不挂红心(snapshot 里 from_speaker 只是标记,红心位置没变)", abs(b.soul.x - 180.0) < 1e-6)
 check("红心画在红心位置(红色)", any(phys(img, 180 * 2 + dx, 55 * 2 + dy) == (255, 0, 0) for dx in range(-8, 9) for dy in range(-8, 9)))
 b.soul.become_blue(2.0)
 win.advance(0.001)
