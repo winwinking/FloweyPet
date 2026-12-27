@@ -60,6 +60,9 @@ ROW_MODES = (MODE_ACT, MODE_ITEM, MODE_OVER, MODE_END, MODE_TIMELINE)  # 在框�
 FRAME_MS = 16
 CLICK_GRACE_S = 0.3
 FS = 12
+# 选项前的红心(物理 16x16,中心在上面 8 行)要和同一行文字(基线 r.y+13,字的墨迹在基线上 18 / 下 3 物理像素 -> 中心在基线上 7.5 物理像素)垂直居中:
+# 心的上沿 = 基线 - 16 物理 = r.y + 13 - 8 = r.y + 5(逻辑)
+HEART_DY = 5
 FS_BIG = 24
 WHITE = "#ffffff"
 MUTED = "#8e8e8e"
@@ -1776,7 +1779,7 @@ class LevelWindow(QWidget):
             self._text(p, label, 160, r.y() + 13, FS, YELLOW if sel else WHITE, "center")
             if sel:
                 w = self._text_width(label)
-                self._phys_image(p, self._battle_assets.heart, int((160 - w / 2.0 - 22) * SCALE), int((r.y() - 1) * SCALE))
+                self._phys_image(p, self._battle_assets.heart, int((160 - w / 2.0 - 22) * SCALE), int((r.y() + HEART_DY) * SCALE))
 
     def _in_fight_view(self):
         """要不要画 LV/HP 行、按钮、预览里的小花占位框(时间线画面上都没有)。"""
@@ -1836,7 +1839,7 @@ class LevelWindow(QWidget):
             color = WHITE if enabled else "#505050"
             self._text(p, label, r.x() + 4, r.y() + 13, FS, color)
             if i == self._row_sel and enabled:
-                self._phys_image(p, self._battle_assets.heart, int((r.x() - 14) * SCALE), int((r.y() + 1) * SCALE))
+                self._phys_image(p, self._battle_assets.heart, int((r.x() - 14) * SCALE), int((r.y() + HEART_DY) * SCALE))
 
     def _draw_bar(self, p, bx, by):
         """攻击条:target.png 贴在文本框正中(物理像素 1x),光标从左走到右。"""
