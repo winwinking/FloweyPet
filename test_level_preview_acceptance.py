@@ -186,6 +186,12 @@ b.hp = 3
 b.add(b.soul.x, b.soul.y, 0, 0)
 run_until(win, lambda: win.mode == lw.MODE_OVER)
 check("预览打第 1 关: 死亡 -> 心裂/心碎 -> game over(再来一次 / 退出)", events == ["death", "over"] and win._rows()[0][0] == "再来一次", str(events))
+for _ in range(12):  # 第 10 轮: 先把 game over 的话翻完,选项才出来
+    for _ in range(120):
+        win.advance(DT)
+    if win._go_options_visible():
+        break
+    key(win, Qt.Key.Key_Z)
 key(win, Qt.Key.Key_Z)
 run_until(win, lambda: win.mode == lw.MODE_MENU)
 check("预览: 再来一次 -> 重新开场 -> 回到玩家回合(本关从头)", events[-1] == "retry" and win.ls.phase == 1 and win.ls.deaths_run == 1)
