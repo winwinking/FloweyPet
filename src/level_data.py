@@ -67,10 +67,10 @@ def combo_index(round_no):
 # 蓝 / 橙墙按一道墙的颗数算);下面这张表用 k=1、第 2 阶段、8 个种子的平均颗数分的(test_level_repeat_acceptance 会重新量一遍对一下)。
 # 三个阶段都按同一张表(第三阶段也不放松)。
 WAVE_MAX = 15.0
-WALL_STEP = None  # 蓝 / 橙墙连放的间隔(秒);None = 用 Pattern.dur
+WALL_STEP = 0.8  # 蓝 / 橙墙连放的间隔(秒): 一道接一道(旧: 用 Pattern.dur 2.6 秒);None = 用 Pattern.dur
 MANY_MIN = 8
 REPEATS = {1: (5, 8), 2: (6, 10), 3: (8, 12)}  # 关号 -> (多, 少)
-MANY_PATTERNS = ("rain", "ring", "aimed", "fan", "soul", "burst", "spiral", "split", "orbit")
+MANY_PATTERNS = ("rain", "ring", "aimed", "fan", "soul", "burst", "spiral", "split", "orbit", "blueWall", "orangeWall")  # 蓝 / 橙墙排密以后一道墙 8~19 颗,平均 >= 8
 
 
 def repeats(level, key):
@@ -203,17 +203,21 @@ LEVEL_TUNE = {
     # 第 11 轮: 第 6 轮在小框里砍掉的数量 / 调慢的速度 / 拉开的间隔恢复成原版(红心和颗粒第 10 轮已经缩小一半,框里有地方);
     # 没恢复的只有几何上必须留着的: ring / orbit 的半径、aimed 的扇角 0.24、fan 的扇角 0.38、spiral 每拍转角 0.8、homing 追踪 1.6 秒、
     # 出生点 inset / margin / R(burst 30)。
-    "rain": {"n": 20, "gap": 0.06, "lane": 20, "lane_window": 4},  # 一次 20 颗、间隔 0.06 秒(总共 1.14 秒,和 Pattern.dur 1.2 衔接 = 连续下的雨);
-    # lane: 前面 lane_window 颗之内的横向间距 >= 20 逻辑像素(命中半径 4 x 2 + 缝 12)
+    "rain": {"n": 20, "gap": 0.06, "lane": 25, "lane_window": 2, "vk": 1.07, "vx": 3},  # 一次 20 颗、间隔 0.06 秒(总共 1.14 秒,和 Pattern.dur 1.2 衔接 = 连续下的雨);
+    # lane: 车道间距 >= 25 逻辑像素(命中直径 8 + 缝 12 + 横向漂移 5),每颗和前 lane_window 颗不同车道;下落速度固定 1.07v、横向漂移 +-3(原版 0.9~1.25v / +-8):
+    # 颗粒不再互相追上,同一排永远是时间上相邻的几颗(第 11 轮几何检查)。
     "ring": {"R": 70, "gap": 3},
     "aimed": {"gap": 0.32, "speed_k": 1.35, "spread": 0.24},
     "bounce": {"n": 4, "gap": 0.25, "margin": 12, "bounces": 3},
     "fan": {"volleys": 2, "interval": 0.5, "n": 7, "step": 0.38},
     "wall": {"hole_near": 50},
+    # 第 11 轮: 蓝 / 橙墙的颗粒排密(中心间距 12 -> 8 逻辑像素,沿框高 5 -> 8 颗、沿框宽 13 -> 19 颗);白墙不动
+    "blueWall": {"step": 8},
+    "orangeWall": {"step": 8},
     "burst": {"n": 10, "R": 30, "speed_k": 1.9},
     "homing": {"n": 4, "gap": 0.2, "speed_k": 0.75, "home": 1.6},
     "spiral": {"inset": 14, "n": 16, "gap": 0.1, "step": 0.8},
-    "split": {"n": 12},
+    "split": {"n": 12, "standoff": 26},  # standoff: 分裂点离红心至少这么远(原版固定炸在框中间偏上,红心站在那里就生成在红心身上)
     "orbit": {"n": 14, "R": 60, "gap": 3},
     "boomerang": {"n": 5, "gap": 0.13, "margin": 12},
     "shrink": {"w": 0.6, "h": 1.0},

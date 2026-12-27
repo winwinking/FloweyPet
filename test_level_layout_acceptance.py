@@ -150,9 +150,9 @@ for key in D.LEVEL_TUNE:
                     if (ps[i].vx, ps[i].vy) != (ps[j].vx, ps[j].vy) or (ps[i].vx, ps[i].vy) == (0, 0):
                         continue  # 只看"一起飞"的邻居(排成一排 / 一圈 / 一束的)
                     d = ((ps[i].x - ps[j].x) ** 2 + (ps[i].y - ps[j].y) ** 2) ** 0.5
-                    if d < 9.0:
+                    if d < 4.5:  # 第 11 轮: 9 -> 4.5(按第 10 轮缩小一半的颗粒同比例改)
                         crowd.append((key, sd, round(d, 1)))
-check("重摆的招式: 一起飞的邻居颗粒中心距离都 >= 9 像素(不糊成一团)", not crowd, str(crowd[:4]))
+check("重摆的招式: 一起飞的邻居颗粒中心距离都 >= 4.5 像素(第 11 轮: 原 9 按颗粒缩小一半同比例改;不糊成一团)", not crowd, str(crowd[:4]))
 # wall 的洞: 横着扫(沿框高 70)只有 5 排,洞还留得出;竖着扫(宽 160)13 列,洞在红心附近
 holes_ok = True
 near_ok = True

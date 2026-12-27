@@ -21,31 +21,29 @@ def _start_rain(bt):
     T = bt.tune["rain"]
     b = bt.arena
     n = bt.count(T["n"])
-    # 第 11 轮: 一次 20 颗、间隔 0.06 秒,下成连续的雨。横向位置随机,但每一颗和前面 lane_window 颗的横向间距 >= lane(20 逻辑像素 =
-    # 命中直径 8 + 缝 12),同一排里的雨之间永远有比红心宽的缝;"前面几颗"跨连放(上一次的最后几颗)也算,记在 bt 上。
+    # 第 11 轮: 一次 20 颗、间隔 0.06 秒,下成连续的雨。横向位置按"车道"排: 把框宽均分成几条车道(相邻车道中心间距 >= lane = 25 逻辑像素
+    # = 命中直径 8 + 缝 12 + 横向漂移 5),每一颗从和前面两颗(下落速度一样,同一排最多是时间上相邻的几颗)不同的车道里随机挑一条,
+    # 车道内再抖一点。"前面两颗"跨连放(上一次的最后两颗)也算,记在 bt 上。同一排里的雨之间永远有比红心宽的缝。
     lo, hi = b.x + 6, b.x + b.w - 6
+    lanes = max(3, int((hi - lo) / (T["lane"] + 4.0)) + 1)
+    spacing = (hi - lo) / float(lanes - 1)
+    jitter = max(0.0, (spacing - T["lane"]) / 2.0 - 0.5)
     hist = list(getattr(bt, "_rain_hist", []))
-    xs = []
+    seq = []
     for i in range(n):
-        recent = (hist + xs)[-T["lane_window"]:]
-        x = None
-        for _ in range(40):
-            c = bt.rnd(lo, hi)
-            if all(abs(c - r) >= T["lane"] for r in recent):
-                x = c
-                break
-        if x is None:  # 找不到(很窄的框)就取离最近几颗最远的位置
-            cands = [lo + (hi - lo) * j / 24.0 for j in range(25)]
-            x = max(cands, key=lambda c: min([abs(c - r) for r in recent] or [999]))
-        xs.append(x)
-    bt._rain_hist = (hist + xs)[-T["lane_window"]:]
-    for i, x in enumerate(xs):
-        bt.schedule(i * T["gap"], "rain_t", x=x)
+        recent = (hist + seq)[-T["lane_window"]:]
+        cand = [ln for ln in range(lanes) if ln not in recent]
+        seq.append(bt.rng.choice(cand))
+    bt._rain_hist = (hist + seq)[-T["lane_window"]:]
+    gap = T["gap"] * 20.0 / max(20, n)  # 数量被 k 放大时间隔跟着缩,一次的总时长不变(和下一次连放衔接)
+    for i, ln in enumerate(seq):
+        bt.schedule(i * gap, "rain_t", x=lo + ln * spacing + bt.rnd(-jitter, jitter))
 
 
 def _task_rain(bt, p):
+    T = bt.tune["rain"]
     b = bt.arena
-    bt.add(p["x"], b.y - 8, bt.rnd(-8, 8), bt.v() * bt.rnd(0.9, 1.25))
+    bt.add(p["x"], b.y - 8, bt.rnd(-T["vx"], T["vx"]), bt.v() * T["vk"])
 
 
 # ------------------------------------------------------------------ ring
@@ -106,7 +104,7 @@ def _task_bounce(bt, p):
     x = bt.rnd(b.x + T["margin"], b.x + b.w - T["margin"])
     a = bt.rnd(0.5, 1.2) * (1 if bt.rng.random() < 0.5 else -1) + math.pi / 2
     sp = bt.v() * 0.95
-    bt.add(x, b.y - 6, math.cos(a) * sp, math.sin(a) * sp, bounces=T["bounces"])
+    bt.add(x, b.y - 10, math.cos(a) * sp, math.sin(a) * sp, bounces=T["bounces"])  # 第 11 轮: 出生点从框上沿外 6 -> 10 像素(红心贴着框顶时不会直接生成在红心身上)
 
 
 # ------------------------------------------------------------------ fan
@@ -171,10 +169,22 @@ def _start_burst(bt):
     R = T["R"]
     off = bt.rng.random() * math.pi
     b = bt.arena
+    lo_x, hi_x, lo_y, hi_y = b.x + 5, b.x + b.w - 5, b.y + 5, b.y + b.h - 5
     for i in range(n):
         a = off + i * math.pi * 2 / n
-        x = max(b.x + 5, min(b.x + b.w - 5, bt.soul.x + math.cos(a) * R))
-        y = max(b.y + 5, min(b.y + b.h - 5, bt.soul.y + math.sin(a) * R))
+        x = bt.soul.x + math.cos(a) * R
+        y = bt.soul.y + math.sin(a) * R
+        # 出生点在框外时从边上折回框里(原来是夹到边上,红心贴边时颗粒会直接生成在红心身上): 折回以后离红心的距离还有 R 左右
+        if x < lo_x:
+            x = 2 * lo_x - x
+        elif x > hi_x:
+            x = 2 * hi_x - x
+        if y < lo_y:
+            y = 2 * lo_y - y
+        elif y > hi_y:
+            y = 2 * hi_y - y
+        x = max(lo_x, min(hi_x, x))
+        y = max(lo_y, min(hi_y, y))
         bt.add(x, y, 0, 0, wait=0.9, ang=a + math.pi, burst_k=T["speed_k"])
 
 
@@ -273,6 +283,48 @@ def _start_shrink(bt):
         bt.schedule(0.8 + i * 1.0, "shrink_drop")
 
 
+# ------------------------------------------------------------------ blueWall / orangeWall
+# 第 11 轮: 和 battle_rules._wall_line 一样(随机沿框高或沿框宽扫过、随机方向、速度 0.85v、没有洞 -- 蓝墙站着不动能过、橙墙动着能过),
+# 只是颗粒中心间距由 12 改成 T["step"](8)排得更密。无尽模式仍然用 battle_rules 里的 12。
+def _wall_dense(bt, color, key):
+    T = bt.tune[key]
+    b = bt.arena
+    step = T["step"]
+    horizontal_move = bt.rng.random() < 0.5
+    span = b.h if horizontal_move else b.w
+    count = int(math.floor((span - 4) / step))
+    direction = 1 if bt.rng.random() < 0.5 else -1
+    sp = bt.v() * 0.85 * direction
+    for i in range(count):
+        c = 6 + i * step
+        if horizontal_move:
+            bt.add(b.x - 8 if direction > 0 else b.x + b.w + 8, b.y + c, sp, 0, color=color)
+        else:
+            bt.add(b.x + c, b.y - 8 if direction > 0 else b.y + b.h + 8, 0, sp, color=color)
+
+
+def _start_blue_wall(bt):
+    _wall_dense(bt, "blue", "blueWall")
+
+
+def _start_orange_wall(bt):
+    _wall_dense(bt, "orange", "orangeWall")
+
+
+# ------------------------------------------------------------------ split
+# 原版: 一颗大颗粒从框顶中间落到 y = 框顶 + 0.4 x 框高 处裂成 n 颗。红心正好站在那里的话,裂开的颗粒就生成在红心身上。
+# 现在: 裂开点离红心不到 standoff(26)像素时,换到框顶 / 框底附近离红心最远的那个位置(框高 70,红心不管站哪总有一个 >= 26)。
+def _start_split(bt):
+    T = bt.tune["split"]
+    b = bt.arena
+    cx = b.x + b.w / 2
+    cands = [b.y + b.h * 0.4, b.y + 8, b.y + b.h - 8]
+    ty = cands[0]
+    if math.hypot(cx - bt.soul.x, ty - bt.soul.y) < T["standoff"]:
+        ty = max(cands, key=lambda y: math.hypot(cx - bt.soul.x, y - bt.soul.y))
+    bt.add(cx, b.y - 10, 0, (ty - b.y + 10) / 1.0, size=2, split_at=1.2, drag=2.2)
+
+
 TUNED = {
     "rain": (_start_rain, {"rain_t": _task_rain}),
     "ring": (_start_ring, {}),
@@ -282,8 +334,11 @@ TUNED = {
     "wall": (_start_wall, {}),
     "burst": (_start_burst, {}),
     "homing": (_start_homing, {"homing_t": _task_homing}),
+    "split": (_start_split, {}),
     "spiral": (_start_spiral, {"spiral_t": _task_spiral}),
     "orbit": (_start_orbit, {}),
+    "blueWall": (_start_blue_wall, {}),
+    "orangeWall": (_start_orange_wall, {}),
     "boomerang": (_start_boomerang, {"boomerang_t": _task_boomerang}),
     "shrink": (_start_shrink, {}),
 }
