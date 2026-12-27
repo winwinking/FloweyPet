@@ -21,9 +21,24 @@ def _start_rain(bt):
     T = bt.tune["rain"]
     b = bt.arena
     n = bt.count(T["n"])
-    slot = (b.w - 12) / float(n)
-    xs = [b.x + 6 + (i + 0.5) * slot + bt.rnd(-0.2, 0.2) * slot for i in range(n)]
-    bt.rng.shuffle(xs)
+    # 第 11 轮: 一次 20 颗、间隔 0.06 秒,下成连续的雨。横向位置随机,但每一颗和前面 lane_window 颗的横向间距 >= lane(20 逻辑像素 =
+    # 命中直径 8 + 缝 12),同一排里的雨之间永远有比红心宽的缝;"前面几颗"跨连放(上一次的最后几颗)也算,记在 bt 上。
+    lo, hi = b.x + 6, b.x + b.w - 6
+    hist = list(getattr(bt, "_rain_hist", []))
+    xs = []
+    for i in range(n):
+        recent = (hist + xs)[-T["lane_window"]:]
+        x = None
+        for _ in range(40):
+            c = bt.rnd(lo, hi)
+            if all(abs(c - r) >= T["lane"] for r in recent):
+                x = c
+                break
+        if x is None:  # 找不到(很窄的框)就取离最近几颗最远的位置
+            cands = [lo + (hi - lo) * j / 24.0 for j in range(25)]
+            x = max(cands, key=lambda c: min([abs(c - r) for r in recent] or [999]))
+        xs.append(x)
+    bt._rain_hist = (hist + xs)[-T["lane_window"]:]
     for i, x in enumerate(xs):
         bt.schedule(i * T["gap"], "rain_t", x=x)
 

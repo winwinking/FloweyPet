@@ -22,7 +22,7 @@ _L3 = _L2 + ("orangeWall", "spiral", "orbit", "laser", "boomerang", "shrink")
 LEVELS = {
     1: LevelDef(1, 20, 3, 2, 4, 4, _L1, (("rain",), ("aimed",)), 0.4, 5.0, 7.0, 5.0, (1, 3, (2,)), 1.0),
     2: LevelDef(2, 30, 4, 3, 6, 6, _L2, (("blueWall",), ("homing",), ("burst",)), 0.0, 5.0, 8.0, 5.0, (2, 1, (2,)), 1.5),
-    3: LevelDef(3, 40, 5, 3, 8, 8, _L3, (("orangeWall",), ("laser",), ("boomerang",)), 0.0, 5.0, 9.0, 5.0, (2, 3, (2, 3)), 2.0),
+    3: LevelDef(3, 30, 5, 3, 8, 8, _L3, (("orangeWall",), ("laser",), ("boomerang",)), 0.0, 5.0, 9.0, 5.0, (2, 3, (2, 3)), 2.0),
 }
 
 # ------------------------------------------------------------------ 时间线(选关画面)的数据
@@ -183,18 +183,22 @@ LEVEL_TUNE = {
     # 颗粒画出来减半(level_window.PELLET_DRAW_K),判定半径 (5.5 + 3 x 0.85) x 0.5 ≈ 4.0 逻辑(原来 8.05)。无尽模式不看这两项。
     "heart_half": 4,
     "hit_scale": 0.5,
-    "rain": {"n": 4, "gap": 0.22},
-    "ring": {"R": 70, "gap": 4},
-    "aimed": {"gap": 0.45, "speed_k": 1.0, "spread": 0.24},
-    "bounce": {"n": 3, "gap": 0.5, "margin": 12, "bounces": 2},
-    "fan": {"volleys": 2, "interval": 0.7, "n": 3, "step": 0.38},
+    # 第 11 轮: 第 6 轮在小框里砍掉的数量 / 调慢的速度 / 拉开的间隔恢复成原版(红心和颗粒第 10 轮已经缩小一半,框里有地方);
+    # 没恢复的只有几何上必须留着的: ring / orbit 的半径、aimed 的扇角 0.24、fan 的扇角 0.38、spiral 每拍转角 0.8、homing 追踪 1.6 秒、
+    # 出生点 inset / margin / R(burst 30)。
+    "rain": {"n": 20, "gap": 0.06, "lane": 20, "lane_window": 4},  # 一次 20 颗、间隔 0.06 秒(总共 1.14 秒,和 Pattern.dur 1.2 衔接 = 连续下的雨);
+    # lane: 前面 lane_window 颗之内的横向间距 >= 20 逻辑像素(命中半径 4 x 2 + 缝 12)
+    "ring": {"R": 70, "gap": 3},
+    "aimed": {"gap": 0.32, "speed_k": 1.35, "spread": 0.24},
+    "bounce": {"n": 4, "gap": 0.25, "margin": 12, "bounces": 3},
+    "fan": {"volleys": 2, "interval": 0.5, "n": 7, "step": 0.38},
     "wall": {"hole_near": 50},
-    "burst": {"n": 6, "R": 30, "speed_k": 0.9},
-    "homing": {"n": 2, "gap": 0.35, "speed_k": 0.7, "home": 1.6},
-    "spiral": {"inset": 14, "n": 8, "gap": 0.2, "step": 0.8},
-    "split": {"n": 8},
-    "orbit": {"n": 10, "R": 60, "gap": 4},
-    "boomerang": {"n": 3, "gap": 0.25, "margin": 12},
+    "burst": {"n": 10, "R": 30, "speed_k": 1.9},
+    "homing": {"n": 4, "gap": 0.2, "speed_k": 0.75, "home": 1.6},
+    "spiral": {"inset": 14, "n": 16, "gap": 0.1, "step": 0.8},
+    "split": {"n": 12},
+    "orbit": {"n": 14, "R": 60, "gap": 3},
+    "boomerang": {"n": 5, "gap": 0.13, "margin": 12},
     "shrink": {"w": 0.6, "h": 1.0},
 }
 

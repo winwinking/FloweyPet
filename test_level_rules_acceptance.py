@@ -55,7 +55,7 @@ def play_round(st, hits=0, script_seed=1, hp=None, act=None):
 
 # ================================================================ 数据:三关数字
 L = D.LEVELS
-check("玩家 HP 20/30/40", [L[i].hp for i in (1, 2, 3)] == [20, 30, 40])
+check("玩家 HP 20/30/30(第 11 轮: 第 3 关 40 -> 30)", [L[i].hp for i in (1, 2, 3)] == [20, 30, 30])
 check("每颗伤害 3/4/5", [L[i].dmg for i in (1, 2, 3)] == [3, 4, 5])
 check("第一阶段回合数(固定) 2/3/3", [L[i].p1_rounds for i in (1, 2, 3)] == [2, 3, 3])
 check("第二阶段最少回合 4/6/8", [L[i].p2_min_rounds for i in (1, 2, 3)] == [4, 6, 8])
@@ -514,7 +514,7 @@ check("绿颗粒放在哪个时刻由 LevelState 自己的 rng 决定(花样部�
 # ================================================================ 低血绿颗粒
 s = fresh(1, hp=5)
 check("HP <= 25% (20 的 25% = 5): lowhp", s.lowhp and not fresh(1, hp=6).lowhp)
-check("HP 30/40 关的 25%: 7.5/10", fresh(2, hp=7).lowhp and not fresh(2, hp=8).lowhp and fresh(3, hp=10).lowhp and not fresh(3, hp=11).lowhp)
+check("HP 30 关(第 2、3 关)的 25%: 7.5(第 11 轮: 第 3 关 40 -> 30,原来 10)", fresh(2, hp=7).lowhp and not fresh(2, hp=8).lowhp and fresh(3, hp=7).lowhp and not fresh(3, hp=8).lowhp)
 check("低血这个回合叙述框用 lowhp_narr", s.begin_turn() == "lowhp_narr" and fresh(1, hp=6).begin_turn() == "turn_narr_p1")
 pl = s.plan_wave(random.Random(1))
 t = [c[0] for c in pl.cues if c[1] == "healDrop"]

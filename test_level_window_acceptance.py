@@ -333,7 +333,7 @@ check("HP 0: 全红", phys(img, (96 + 2) * 2, y_bar) == (196, 22, 28))
 win.ls.hp = 20
 st2 = lr.LevelState(3)
 w5 = make(state=st2)
-check("第 3 关 HP 条更长(40 点 x1.5 = 60 逻辑像素)", phys(w5.render_frame(), (96 + 55) * 2, y_bar) == (255, 225, 0))
+check("第 3 关 HP 条(第 11 轮: 30 点 x1.5 = 45 逻辑像素,和第 2 关一样长;原来 40 点 = 60,量 96+55 处)", phys(w5.render_frame(), (96 + 40) * 2, y_bar) == (255, 225, 0) and phys(w5.render_frame(), (96 + 50) * 2, y_bar) != (255, 225, 0))
 w5.close()
 # MERCY broken 外观
 win._sel = 0
