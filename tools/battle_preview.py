@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+import level_data  # noqa: E402
 import battle_rules  # noqa: E402  (纯逻辑,不依赖 Qt,先导入拿到可选值)
 
 
@@ -52,7 +53,7 @@ def parse_args(argv=None):
     ap.add_argument("--no-topmost", action="store_true", help="不置顶")
     ap.add_argument("--sound", action="store_true", help="带音效(走和小花一样的 AudioManager;日志写到临时目录,不碰真的用户数据)")
     ap.add_argument("--mode", choices=["endless", "levels"], default="endless", help="endless = 躲颗粒无尽模式(默认);levels = 关卡模式(时间线)")
-    ap.add_argument("--level", type=int, choices=[1, 2, 3], default=None, help="levels 模式:直接进第几关(不给 = 时间线)")
+    ap.add_argument("--level", type=int, choices=sorted(level_data.LEVELS), default=None, help="levels 模式:直接进第几关(不给 = 时间线)")
     ap.add_argument("--fresh", action="store_true", help="levels 模式:内存里用全新存档(从教学关开始)")
     ap.add_argument("--tutorial", action="store_true", help="levels 模式:直接打教学关")
     ap.add_argument("--tutorial-return", action="store_true", dest="tutorial_return",

@@ -894,10 +894,10 @@ class LevelWindow(QWidget):
             return rows
         if k == "timeline":
             rows = []
-            for n in sorted(D.LEVELS):
+            for n, title in D.timeline_entries():
                 clears = self.progress.clear_count(n)
-                label = "第 %d 关" % n + ("  ★ %d" % clears if clears else "")
-                rows.append((label, n <= max(1, self.progress.unlocked)))
+                label = title + ("  ★ %d" % clears if clears else "")
+                rows.append((label, n <= max(1, self.progress.unlocked)))  # 没解锁的置灰: 红心跳过、点了没反应
             return rows
         return []
 
@@ -927,9 +927,18 @@ class LevelWindow(QWidget):
             return [QRectF(100, row0 + i * GO_ROW_H, 120, GO_ROW_H - 2) for i in range(len(self._rows()))]
         bx, by, bw, bh = TEXT_BOX
         rows = self._rows()
+        if self._rows_kind == "timeline":
+            return [QRectF(bx + 84, by + self._timeline_baseline(i) - 13, 120, 13) for i in range(len(rows))]
         if self._rows_kind in ("act", "item"):
             return [QRectF(bx + 30, by + 8 + i * 19, 150, 17) for i in range(len(rows))]
         return [QRectF(bx + 84, by + 21 + i * 14, 120, 13) for i in range(len(rows))]
+
+    def _timeline_baseline(self, i):
+        """时间线第 i 行(从 0 数;i == 关数 是最下面灰色的"待续"行)文字基线,相对框顶。标题 + 各关 + 待续一共塞进框高(70):
+        基线从 14 起、行距 14,关多了行距收紧(最紧 10),框里塞不下再多就得做滚动了(现在 3 关,行距 13)。"""
+        lines = len(self._rows()) + 2  # 标题 + 各关 + 待续
+        step = max(10.0, min(14.0, (TEXT_BOX[3] - 4 - 14) / float(lines - 1)))
+        return 14 + step * (i + 1)
 
     def _move_row(self, delta):
         rows = self._rows()
@@ -975,7 +984,7 @@ class LevelWindow(QWidget):
         elif label == "再来一次":
             self._retry()
         elif k == "timeline":
-            self._pick_from_timeline(i + 1)
+            self._pick_from_timeline(D.timeline_entries()[i][0])
         elif label == "下一关":
             self._next_level()
         elif label == "回时间线":
@@ -1848,12 +1857,17 @@ class LevelWindow(QWidget):
         """子菜单/结束画面的选项行(选中的前面放红心);结束类画面上面先放一行旁白。"""
         if self._rows_kind in END_KINDS and self._narr_pages:
             first = self._narr_pages[0].split("\n")[0]
-            self._text(p, first, bx + 12, by + 16, FS, WHITE)
+            self._text(p, first, bx + 12, by + (14 if self._rows_kind == "timeline" else 16), FS, WHITE)
         for i, ((label, enabled), r) in enumerate(zip(self._rows(), self._row_rects())):
             color = WHITE if enabled else "#505050"
             self._text(p, label, r.x() + 4, r.y() + 13, FS, color)
             if i == self._row_sel and enabled:
                 self._phys_image(p, self._battle_assets.heart, int((r.x() - 14) * SCALE), int((r.y() + HEART_DY) * SCALE))
+        if self._rows_kind == "timeline":  # 最下面一行灰色的"待续": 不是选项(不在 _rows 里),红心不会停在它上面、点它没反应
+            rects = self._row_rects()
+            last = rects[-1] if rects else QRectF(bx + 84, by + 21, 120, 13)
+            y = by + self._timeline_baseline(len(rects))
+            self._text(p, D.TIMELINE_TAIL, last.x() + 4, y, FS, "#505050")
 
     def _draw_bar(self, p, bx, by):
         """攻击条:target.png 贴在文本框正中(物理像素 1x),光标从左走到右。"""

@@ -9,7 +9,9 @@
 """
 import copy
 
-LEVEL_COUNT = 3
+import level_data
+
+LEVEL_COUNT = len(level_data.LEVELS)  # 关卡数从 level_data.LEVELS 来(加一关不用改这里)
 
 TUTORIAL_NEW = "new"
 TUTORIAL_MIDWAY = "midway"  # 教学关没做完就关了
