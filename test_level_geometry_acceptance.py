@@ -108,6 +108,66 @@ for sd in range(1, 21):
                         worst = min(worst, clear(abs(live[i].x - live[j].x)))
 check("每一排雨(同一行 12 像素内的两颗,第 3 关 8 连放 x 20 个种子 x 两种框宽,共 %d 对)的横向缝 >= 12(最窄 %.1f)" % (rows, worst), rows > 0 and worst >= NEED, worst)
 
+# ---------------------------------------------------------------- 雨: 不是几条固定车道(第 12 轮)、没有一条竖线从头到尾都安全
+def rain_wave(seed, heart_x=None, level=1, hp=100000):
+    """第 level 关第一阶段那种雨(连放)打满一波; heart_x 不为 None = 红心站着不动在这个 x(不无敌、血很多,数被打中几次)。"""
+    cues = lr.layout_cues(["rain"], level)
+    d = level_director.ScriptedDirector(cues, D.WAVE_MAX)
+    b = br.Battle("normal", rng=random.Random(seed), god=heart_x is None, speakers=[br.Speaker(D.SPEAKER_ORIGIN)], director=d,
+                  arena_box=D.wave_box(["rain"]), diff={"dmg": 3}, max_hp=hp, hp=hp, speed_mult=D.LEVEL_SPEED_MULT, count_mult=1.0,
+                  aim_bias=0.0, endless=False, heal_amount={"heal": 3, "healDrop": 2}, tune=D.LEVEL_TUNE)
+    b.start()
+    if heart_x is not None:
+        b.soul.x = heart_x
+        b.invuln = 0.0
+    xs = []
+    seen = []
+    t = 0.0
+    while b.running and t < D.WAVE_MAX:
+        if heart_x is not None:
+            b.soul.x = heart_x  # 站着不动
+        b.step(1 / 60.0)
+        t += 1 / 60.0
+        for q in b.pellets:
+            if not any(q is s for s in seen[-80:]):
+                seen.append(q)
+                xs.append(q.x)
+    return b, xs
+
+
+b0, xs0 = rain_wave(1)
+ax = [b0.arena.x + 6, b0.arena.x + b0.arena.w - 6]
+buckets = {round(x / 2.0) for x in xs0}
+check("雨的横向位置是连续随机的: %d 颗落在 %d 个不同的 2 像素格里(固定车道只会有几条线)" % (len(xs0), len(buckets)), len(xs0) >= 90 and len(buckets) >= 25, (len(xs0), len(buckets)))
+hx0 = b0.arena.x + b0.arena.w / 2.0
+walls = {}
+for hx in [ax[0] + i * (ax[1] - ax[0]) / 14.0 for i in range(15)]:
+    tot = 0
+    for sd in (1, 2, 3):
+        bb, _ = rain_wave(sd, heart_x=hx)
+        tot += bb.hit_count
+    walls[round(hx)] = tot
+check("一波雨(第 1 关第一阶段 5 连放 x 3 个种子)里站着不动: 框里 15 个横向位置每个都会被打到(没有从头到尾都安全的竖线) %s" % walls, all(v >= 1 for v in walls.values()), walls)
+aimed = 0
+tot = 0
+for sd in range(1, 21):
+    bb_x = b0.arena.x + 30.0
+    bb = make(["rain"], [(0.0, "rain")], seed=sd, heart=(bb_x, b0.arena.y + 40.0))
+    t_ = 0.0
+    xs = []
+    seen = []
+    while bb.running and t_ < 2.0:
+        bb.soul.x = bb_x
+        bb.step(1 / 60.0)
+        t_ += 1 / 60.0
+        for q in bb.pellets:
+            if not any(q is s for s in seen[-80:]):
+                seen.append(q)
+                xs.append(q.x)
+    tot += len(xs)
+    aimed += sum(1 for x in xs if abs(x - bb_x) <= 5.0)
+check("每 4~5 颗里有一颗对准红心当时的横向位置(抖动 <= 3,量 5 像素以内): 20 个种子里 %d / %d 颗 = %.0f%%(没对准时随机撞上的约 10%%)" % (aimed, tot, 100.0 * aimed / max(1, tot)), 0.15 <= aimed / float(tot) <= 0.50, aimed / float(tot))
+
 # ---------------------------------------------------------------- ring / orbit 的缺口
 def ring_gaps(key, seed):
     b = make([key], [(0.0, key)], seed=seed, heart=(160.0, 38.0))

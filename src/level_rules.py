@@ -205,7 +205,7 @@ def build_cues(streams, cap=None):
             t += step
     for t0, key, n in streams:
         d = br.BY[key].dur
-        base = (D.WALL_STEP or d) if key in WALL_KEYS else d
+        base = (D.WALL_STEP or d) if key in WALL_KEYS else D.REPEAT_STEP.get(key, d)
         step = _step_for(t0, d, n, cap, base)
         for j in range(n):
             cues.append((round(t0 + j * step, 3), key))

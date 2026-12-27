@@ -90,7 +90,7 @@ check("第 2、3 关第一阶段从本关新增的花样里挑",
 check("第 2、3 关第一阶段没有 aim_bias", lr.LevelState(2).plan_wave(random.Random(1)).aim_bias == 0.0)
 _pls = [fresh(i, phase=ph).plan_wave(random.Random(1)) for i in (1, 2, 3) for ph in (1, 2, 3)]
 check("计划里的时长(第 11 轮: 由连放决定 = min(最长 15 秒, 最后一个放完的时刻 + 0.2);原来每阶段固定 5/7/8/9 秒)",
-      pa.duration == 6.5 and all(0 < p_.duration <= D.WAVE_MAX and abs(p_.duration - min(D.WAVE_MAX, round(lr.wave_end(p_.cues) + 0.2, 2))) < 1e-9 for p_ in _pls))
+      pa.duration == 9.3 and all(0 < p_.duration <= D.WAVE_MAX and abs(p_.duration - min(D.WAVE_MAX, round(lr.wave_end(p_.cues) + 0.2, 2))) < 1e-9 for p_ in _pls))
 
 # cues 合法:能构造 ScriptedDirector,时间在时长内
 ok = True
@@ -477,10 +477,10 @@ check("完美: 下一波 +0.10,连续完美 +0.20,被打中那波之后清零", 
 s = fresh(1)
 s.fight_start()
 r = s.fight_resolve(30)
-check("第一阶段砍中: just_loaded,下一波时长 ×0.7(第 11 轮: 6.5 -> 4.55),不算进 k", s.just_loaded)
+check("第一阶段砍中: just_loaded,下一波时长 ×0.7(第 11 轮: 9.3 -> 6.51),不算进 k", s.just_loaded)
 pl = s.plan_wave(random.Random(1))
-check("刚读档: 下一波时长 ×0.7 且 k 不变", approx(pl.duration, 4.55) and approx(pl.k, 1.0) and pl.loaded and not s.just_loaded)
-check("读档效果只持续一波", approx(s.plan_wave(random.Random(1)).duration, 6.5))
+check("刚读档: 下一波时长 ×0.7 且 k 不变", approx(pl.duration, 6.51) and approx(pl.k, 1.0) and pl.loaded and not s.just_loaded)
+check("读档效果只持续一波", approx(s.plan_wave(random.Random(1)).duration, 9.3))
 s = p2()
 s.act_threat()
 s.act_threat()
@@ -756,7 +756,7 @@ evs = []
 for _ in range(int((plan.duration + 0.5) * 60)):
     evs += b.step(1 / 60.0)
 we = [e for e in evs if e.kind == "wave_end"]
-check("一波打满硬时长发 wave_end(第 1 关第一阶段第 11 轮 6.5 秒,原来 5 秒)", len(we) == 1 and abs(we[0].data["t"] - 6.5) < 0.03 and abs(plan.duration - 6.5) < 1e-9)
+check("一波打满硬时长发 wave_end(第 1 关第一阶段第 11 轮 9.3 秒,原来 5 秒)", len(we) == 1 and abs(we[0].data["t"] - 9.3) < 0.03 and abs(plan.duration - 9.3) < 1e-9)
 check("wave_end 之后 finish_wave 结算(完美回合 -> perfect=True)", s.finish_wave(we[0].data["hits"], b.hp).perfect is True)
 
 # ---- 第 6 轮: 所有子弹基础速度 x LEVEL_SPEED_MULT(1.2),和难度系数 k 相乘;无尽模式不动

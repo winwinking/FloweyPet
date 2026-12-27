@@ -103,14 +103,14 @@ for level in (1, 2, 3):
                     detail.append((level, phase, key, len(ts), want))
                 d = br.BY[key].dur
                 # 不留空档: 相邻两次的间隔 <= 这个招式的持续时间(压短了就更小)
-                if any(b - a > d + 1e-6 for a, b in zip(ts, ts[1:])) and key not in lr.WALL_KEYS:
+                if any(b - a > D.REPEAT_STEP.get(key, d) + 1e-6 for a, b in zip(ts, ts[1:])) and key not in lr.WALL_KEYS:
                     ok_gap = False
             if p.duration > D.WAVE_MAX + 1e-9:
                 ok_dur = False
             if any(c[0] >= p.duration for c in p.cues if c[1] not in ("healDrop", "aimed")):
                 ok_end = False
 check("每个招式连放的次数 = D.repeats(关, 招式)(三关 x 三个阶段 x 14 回合)", ok_count, detail[:3])
-check("一次放完紧接着下一次: 同一招式相邻两次的间隔 <= Pattern.dur(没有空档)", ok_gap)
+check("一次放完紧接着下一次: 同一招式相邻两次的间隔 <= Pattern.dur(没有空档;第 12 轮: 雨例外,连放间隔 1.9 秒 = 一次雨最长 1.8 秒 + 一点,两次不叠)", ok_gap)
 check("一波最长 15 秒", ok_dur)
 check("所有连放的 cue 都在波长之内(没有被砍掉的)", ok_end)
 
@@ -130,8 +130,8 @@ soul_ts = sorted(c[0] for c in cues if c[1] == "soul")
 check("叠着打: 相邻两次 soul 的间隔比它的持续时间 7.5 短", all(b - a < br.BY["soul"].dur for a, b in zip(soul_ts, soul_ts[1:])))
 cues = lr.layout_cues(["rain"], 1)
 ts = [c[0] for c in cues]
-check("放得下时不压缩: 第 1 关 rain x 5,间隔恰好 = Pattern.dur 1.2,波长 = 最后一次放完 + 0.2 = 6.5", len(ts) == 5 and all(abs((b - a) - 1.2) < 1e-6 for a, b in zip(ts, ts[1:])) and abs(lr.wave_end(cues) + 0.2 - 6.5) < 1e-6)
-check("第 1 关第一阶段第 1 回合计划: 6.5 秒", abs(lvl_state(1, 1, 0).plan_wave(random.Random(1)).duration - 6.5) < 1e-9)
+check("放得下时不压缩: 第 1 关 rain x 5,间隔 1.9(第 12 轮,旧: = Pattern.dur 1.2),波长 = 最后一次放完 + 0.2 = 9.3(旧 6.5)", len(ts) == 5 and all(abs((b - a) - 1.9) < 1e-6 for a, b in zip(ts, ts[1:])) and abs(lr.wave_end(cues) + 0.2 - 9.3) < 1e-6)
+check("第 1 关第一阶段第 1 回合计划: 9.3 秒", abs(lvl_state(1, 1, 0).plan_wave(random.Random(1)).duration - 9.3) < 1e-9)
 
 # ---------------------------------------------------------------- 蓝橙墙不叠
 cues = lr.layout_cues(["blueWall", "orangeWall"], 3)

@@ -17,33 +17,96 @@ import battle_rules as br
 # ------------------------------------------------------------------ rain
 # 原版: 4~8 颗从框顶随机 x 落下、间隔 0.14 秒。小框里 4 颗的碰撞带(每颗 17 宽)加起来就盖住 70 宽的活动范围。
 # 现在: 按框宽分成 n 个槽,每个槽里抖动一点(保证相邻两颗中心 >= 槽宽的一半以上),间隔拉到 0.22 秒(上下错开 22 像素)。
+def _rain_free(lo, hi, near, sep):
+    """[lo, hi] 里离 near 里每个 x 都 >= sep 的那些区间(去掉短到不到 1 像素的)。near 里的元素也可以是 (x, 这一个自己的 sep)。"""
+    segs = [(lo, hi)]
+    for x in near:
+        s = sep
+        if isinstance(x, tuple):
+            x, s = x
+        out = []
+        for a, b in segs:
+            if x - s > a:
+                out.append((a, min(b, x - s)))
+            if x + s < b:
+                out.append((max(a, x + s), b))
+        segs = out
+    return [(a, b) for a, b in segs if b - a >= 1.0]
+
+
+def _rain_pick(bt, lo, hi, prev, sep, want=None, extra=()):
+    """下一颗雨的 x: 在框里连续随机(不是几条线),但离时间上紧挨着的前两颗 prev 都 >= sep(它们下落速度一样,同一排最多就是这几颗,
+    缝 = 中心距离 - 2 x 判定半径 >= 12),并且留着后路: 选完以后下一颗至少还有地方可去。want 不为 None = 对准这个 x(抖动已加),被前两颗挡住就挪到最近的空处。"""
+    free = _rain_free(lo, hi, list(prev) + list(extra), sep)
+    if not free:  # 框太窄、前两颗把框盖满了: 挑离它们最远的点(不会发生在 100 / 160 宽的框里)
+        return max((lo + (hi - lo) * i / 40.0 for i in range(41)), key=lambda x: min(abs(x - q) for q in prev) if prev else 0)
+    if want is not None:
+        best = None
+        for a, b in free:
+            x = min(max(want, a), b)
+            if best is None or abs(x - want) < abs(best - want):
+                best = x
+        return best
+    total = sum(b - a for a, b in free)
+    for _ in range(12):
+        r = bt.rng.random() * total
+        for a, b in free:
+            if r <= b - a:
+                x = a + r
+                break
+            r -= b - a
+        else:
+            x = free[-1][1]
+        if _rain_free(lo, hi, [prev[-1] if prev else x, x], sep):
+            return x
+    return x
+
+
 def _start_rain(bt):
     T = bt.tune["rain"]
-    b = bt.arena
     n = bt.count(T["n"])
-    # 第 11 轮: 一次 20 颗、间隔 0.06 秒,下成连续的雨。横向位置按"车道"排: 把框宽均分成几条车道(相邻车道中心间距 >= lane = 25 逻辑像素
-    # = 命中直径 8 + 缝 12 + 横向漂移 5),每一颗从和前面两颗(下落速度一样,同一排最多是时间上相邻的几颗)不同的车道里随机挑一条,
-    # 车道内再抖一点。"前面两颗"跨连放(上一次的最后两颗)也算,记在 bt 上。同一排里的雨之间永远有比红心宽的缝。
-    lo, hi = b.x + 6, b.x + b.w - 6
-    lanes = max(3, int((hi - lo) / (T["lane"] + 4.0)) + 1)
-    spacing = (hi - lo) / float(lanes - 1)
-    jitter = max(0.0, (spacing - T["lane"]) / 2.0 - 0.5)
-    hist = list(getattr(bt, "_rain_hist", []))
-    seq = []
-    for i in range(n):
-        recent = (hist + seq)[-T["lane_window"]:]
-        cand = [ln for ln in range(lanes) if ln not in recent]
-        seq.append(bt.rng.choice(cand))
-    bt._rain_hist = (hist + seq)[-T["lane_window"]:]
     gap = T["gap"] * 20.0 / max(20, n)  # 数量被 k 放大时间隔跟着缩,一次的总时长不变(和下一次连放衔接)
-    for i, ln in enumerate(seq):
-        bt.schedule(i * gap, "rain_t", x=lo + ln * spacing + bt.rnd(-jitter, jitter))
+    # 第 12 轮: 取消固定车道(第 11 轮的车道之间永远安全,站着不动不用躲)。每一颗的 x 在落下的那一刻才定: 框里连续随机,
+    # 只保证离时间上紧挨着的前两颗 >= T["lane"] 逻辑像素(= 命中直径 8 + 缝 12 + 横向漂移 5);下落速度统一。
+    # 每隔 4~5 颗(随机,跨连放接着数)有一颗对准红心当时的横向位置落(加一点小抖动),逼玩家挪位置。
+    left = getattr(bt, "_rain_to_aim", None)
+    if left is None:
+        left = bt.rng.randint(*T["aim_every"])
+    flags = []
+    for i in range(n):
+        left -= 1
+        aim = left <= 0
+        if aim:
+            left = bt.rng.randint(*T["aim_every"])
+        flags.append(aim)
+    bt._rain_to_aim = left
+    aims = sum(1 for i, a in enumerate(flags) if a and i > 0)
+    gap = min(gap, max(0.02, (T["cast"] - aims * T["aim_delay"]) / max(1, n - 1)))  # 一次雨最长 T["cast"] 秒(连放间隔比它长,两次不叠)
+    t = 0.0
+    for i, aim in enumerate(flags):
+        if aim and i > 0:
+            t += T["aim_delay"]  # 对准红心的那颗比前一颗晚落 0.15 秒(下落速度一样 = 比前一颗低 >= 21 像素,不在同一排),
+            # 所以它不用和前面的雨挤着让位,能真的落在红心头上;它后面的两颗照旧要和它拉开 >= lane
+        bt.schedule(t, "rain_t", aim=aim)
+        t += gap
 
 
 def _task_rain(bt, p):
     T = bt.tune["rain"]
     b = bt.arena
-    bt.add(p["x"], b.y - 8, bt.rnd(-T["vx"], T["vx"]), bt.v() * T["vk"])
+    lo, hi = b.x + 6, b.x + b.w - 6
+    log = [(tt, xx) for tt, xx in getattr(bt, "_rain_log", []) if bt.el - tt < T["aim_delay"] + 0.06]  # 刚落下不久(还在同一排附近)的
+    prev = [xx for _, xx in log][-T["lane_window"]:]
+    want = None
+    if p.get("aim"):
+        want = min(max(bt.soul.x + bt.rnd(-T["aim_jitter"], T["aim_jitter"]), lo), hi)
+    if want is not None:  # 对准的那颗: 和 0.2 秒内落下的(同一排的)雨拉开,拉不开就挪到最近的空处(一般 0.2 秒内没有别的)
+        recent = [xx for tt, xx in log if bt.el - tt < 0.21]
+        x = _rain_pick(bt, lo, hi, recent, T["lane"], want)
+    else:
+        x = _rain_pick(bt, lo, hi, prev, T["lane"], None)
+    bt._rain_log = (log + [(bt.el, x)])[-4:]
+    bt.add(x, b.y - 8, bt.rnd(-T["vx"], T["vx"]), bt.v() * T["vk"])
 
 
 # ------------------------------------------------------------------ ring
