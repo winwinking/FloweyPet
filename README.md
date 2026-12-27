@@ -31,7 +31,8 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 
 - **桌面陪伴**：可拖拽的桌宠，置顶开关，点击反应，待机动画（可关闭，改为静止）
 - **Undertale 战斗菜单**：右键菜单仿照游戏的「战斗 / 行动 / 物品 / 存档点 / 仁慈」，点进分类再选具体功能
-- **战斗（躲颗粒）**（3.5.0 起）：右键「战斗」就能和小花玩躲颗粒的无尽小游戏，三档难度，会记录你撑得最久的一局，详见[战斗（躲颗粒）](#战斗躲颗粒)
+- **关卡模式**（3.6.0 起）：右键「战斗 → * 关卡模式」，教学关加 3 个关卡，有 FIGHT / ACT / ITEM / MERCY 四个按钮的完整回合制战斗，进度会存档，详见[关卡模式](#关卡模式)
+- **无限模式（躲颗粒）**（3.5.0 起）：右键「战斗 → * 无限模式」就能和小花玩躲颗粒的无尽小游戏，三档难度，会记录你撑得最久的一局，详见[无限模式（躲颗粒）](#无限模式躲颗粒)
 - **锁定**：锁定后鼠标直接穿透小花，玩游戏、看视频时不会误点；右键菜单和托盘都能锁定和解锁
 - **窗口化游戏也能置顶**：开着置顶时，小花会一直待在窗口化游戏上面
 - **大小调节**：7 档缩放（200 / 150 / 125 / 100 / 75 / 50 / 25%），都是整数倍，小花和对话框一起缩放；改大小后小花不会跑到屏幕外
@@ -45,9 +46,55 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - **一键更新**：有新版本时小花会告诉你，托盘里会出现"更新到 vX"，点一下就会自动下载、校验、替换并重启（从 3.3.0 起可用，见[升级到 3.3.0 与一键更新](#升级到-330-与一键更新)）
 - **换版本不丢记录**：从 3.2.0 开始，设置和记录存放在固定位置，以后升级不用再手动搬
 
-### 战斗（躲颗粒）
+### 截图 / Screenshots（3.6.0）
 
-右键小花 →「战斗」，就能和小花玩一个躲颗粒的小游戏：一直躲，躲到撑不住为止（无尽模式）。
+<p align="center">
+  右键菜单<br>
+  <img src="docs/screenshots/menu.jpg" alt="右键菜单" width="420">
+</p>
+
+<p align="center">
+  选关卡模式<br>
+  <img src="docs/screenshots/level-mode-menu.jpg" alt="选关卡模式" width="420">
+</p>
+
+<p align="center">
+  小花说话<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="小花说话" width="420">
+</p>
+
+<p align="center">
+  躲子弹<br>
+  <img src="docs/screenshots/rain.png" alt="躲子弹" width="420">
+</p>
+
+<p align="center">
+  攻击条<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="攻击条" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
+
+### 关卡模式
+
+3.6.0 新增。和下面的无限模式不一样：这里不是一直躲，而是一场有剧情的回合制战斗，一共一个教学关加 3 个关卡。
+
+- **怎么打开**：右键小花 →「战斗」→「* 关卡模式」。窗口会出现在小花的位置上，真小花藏进窗口里，你看到的就是窗口里的那朵小花；关掉窗口后他会回到原来的位置。「* 无限模式」是原来的躲颗粒（见下一节）。
+- **教学关**：第一次打开先进教学关，小花教你"撞友谊颗粒"，不用按按钮、也不计死亡。教学关做完之后才会解锁第 1 关。
+- **时间线选关**：教学关之后，每次打开都先进时间线，一行一关，通关一关才解锁下一关，通关过的会标上 ★ 和次数；用上下键或 W / S 选，空格或点一下进入。想重打已经通关的关也在这里选。
+- **一回合怎么打**：每回合先选 FIGHT / ACT / ITEM / MERCY，再进小框躲颗粒。FIGHT 要按准攻击条；ACT 可以查看、威胁、调情；ITEM 里能吃东西回血；MERCY 要等小花"心软"之后才有用。小花一共分三个阶段，台词和弹幕都会变，具体怎么打赢，自己去试吧。
+- **红心**：鼠标和 WASD / 方向键都能控制；每一关的血量不同（第 1 关 20 点，第 2、3 关 30 点）。颗粒颜色和无限模式一样（白 / 蓝 / 橙 / 绿），小花第一次放出新颜色时会讲规则。
+- **存档**：进度（教学关做没做完、解锁到第几关、每关通关次数、死亡次数等）保存在 `stats.json` 的 `level_progress` 里，关掉小花再打开还在。死了可以点「再来一次」，关掉窗口也行，下次回时间线再进。
+- **可以拖边角放大窗口**：关卡窗口是一整块黑窗口，鼠标放到窗口的边或角上会变成缩放光标，按住拖就能等比例放大 / 缩小，方便在大屏幕上看清楚。
+- **和无限模式的区别**：无限模式是一直躲、比谁撑得久，有三档难度和最高纪录；关卡模式有剧情和台词、有血条和回合、有存档，没有纪录榜。两个模式的颗粒和招式有一部分是共用的，但关卡模式里的小框更小、招式是按框重新摆过的，数值和无限模式互不影响。
+
+### 无限模式（躲颗粒）
+
+右键小花 →「战斗」→「* 无限模式」，就能和小花玩一个躲颗粒的小游戏：一直躲，躲到撑不住为止（无尽模式）。
 
 - **怎么开始**：战斗窗口会出现在小花旁边，颗粒从小花那个方向打过来。先选难度：`* 一级`、`* 二级`、`* 三级`（上下键或 W / S 选，也可以用鼠标点），按空格，或者点某一行，就开始。小花会记住你上次选的难度。想退出，按 Esc 或点右上角的 ×。
 - **怎么玩**：用鼠标，红心会追着光标跑（有速度上限，不会瞬移）；也可以用 WASD / 方向键。你有 20 点血，被打中会扣血，之后有 1 秒无敌。红心变蓝的时候会往下掉，用空格 / 上键 / 点击起跳。按 P 或 Esc 暂停；窗口失去焦点（比如你点了别的窗口）时会自动暂停，回来点一下窗口或按空格 / P 继续。
@@ -61,9 +108,16 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - **声音**：战斗里的音效（被打中、回血、红心变蓝、心碎）和被打倒后的 game over 音乐，受「存档点 → 静音」和「音量」管，打开静音时正在放的音乐会立刻停。战斗菜单里选择、确认时的"嘀 / 咔"，受「存档点 → 界面音效」开关管。
 - **战斗中的小花**：他在专心看你躲，不理你的点击、拖动和右键，也不会随机闲聊；他会在战斗里说话（开局、被打中、撑过 1 / 5 / 10 分钟、被打倒、破纪录），台词在 `dialogues_battle.json` 里，可以直接改。隐身、锁定、退出小花时，战斗窗口会自动关掉。
 
+### 3.6.0 更新内容
+
+- **新增「关卡模式」**：右键「战斗 → * 关卡模式」。一个教学关加 3 个关卡，完整的回合制战斗（FIGHT / ACT / ITEM / MERCY）、小花三个阶段的台词和弹幕、时间线选关、进度存档。玩法见[关卡模式](#关卡模式)
+- **原来的「战斗」改叫「无限模式」**：玩法、数值、纪录都没变，现在在「战斗」的二级菜单里，和关卡模式并列
+- **关卡窗口可以拖边角放大**：等比例缩放
+- **关卡里的话和叙述有了说话声**：小花说话、旁白打字时有对应的声音
+
 ### 3.5.0 更新内容
 
-- **新增「战斗」（躲颗粒无尽模式）**：17 种花样、两种回血（从上面落下的回 2，带护卫的回 3）、三档难度（一级 / 二级 / 三级）、最高纪录、战斗音效和 game over 音乐、战斗里小花会说的台词。玩法见[战斗（躲颗粒）](#战斗躲颗粒)
+- **新增「战斗」（躲颗粒无尽模式）**：17 种花样、两种回血（从上面落下的回 2，带护卫的回 3）、三档难度（一级 / 二级 / 三级）、最高纪录、战斗音效和 game over 音乐、战斗里小花会说的台词。玩法见[战斗（躲颗粒）](#无限模式躲颗粒)
 - **"记录"面板新增战斗纪录**：三档难度各一行
 - **隐私说明更新**：[联网与隐私](#联网与隐私)里补充了 API 聊天的说明
 
@@ -215,6 +269,8 @@ tools/             测试运行脚本
 - 《Undertale》与 Flowey 由 Toby Fox 创作。本项目是非官方粉丝作品，与 Toby Fox 无关，也未获得其背书。
 - 角色美术、战斗界面的图片和音效（含 game over 音乐）以及部分其他音效改编自《Undertale》原作，仅用于本粉丝项目，版权归原作者所有。
 - 菜单音效来自《Undertale》同人免费素材包，感谢为《Undertale》为爱发电的同人创作者们，感谢b站用户事牢梓喵提供select音频和存档音频。
+- 关卡模式（3.6.0）用到的素材同样来自《Undertale》，版权归 Toby Fox 所有，本项目不商用：对话用的白色气泡、GAME OVER 大字、小花说话声（`snd_floweytalk1` / `snd_floweytalk2`）、叙述文字的打字声（`snd_txt2`）。
+- 关卡里的"意大利面"是对 Papyrus 的致敬（梗），不是原作素材。
 - 字体：
   - [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font)，作者 TakWolf，SIL Open Font License 1.1，许可证见 `assets/fonts/FUSION-PIXEL-LICENSE.txt`
   - [DSEG7](https://github.com/keshikan/DSEG)，作者 keshikan，SIL Open Font License 1.1，许可证见 `assets/font/DSEG-LICENSE.txt`
@@ -234,7 +290,8 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 
 - **Desktop companion** — draggable pet, always-on-top toggle, click reactions, idle animation (can be switched to a still frame)
 - **Undertale battle menu** — the right-click menu follows the game's FIGHT / ACT / ITEM / SAVE / MERCY layout
-- **Battle (dodge the pellets)** (from 3.5.0) — right-click → 战斗 starts an endless dodging game with Flowey, three difficulty levels and a best-time record; see [Battle (dodge the pellets)](#battle-dodge-the-pellets)
+- **Level mode** (from 3.6.0) — right-click → 战斗 → 关卡模式: a tutorial plus 3 levels of a full turn-based battle (FIGHT / ACT / ITEM / MERCY) with a saved progress; see [Level mode](#level-mode)
+- **Endless mode (dodge the pellets)** (from 3.5.0) — right-click → 战斗 → 无限模式 starts an endless dodging game with Flowey, three difficulty levels and a best-time record; see [Endless mode (dodge the pellets)](#endless-mode-dodge-the-pellets)
 - **Lock** — makes Flowey click-through so you can't hit him by accident while gaming or watching videos; lock/unlock from the right-click menu or the tray
 - **Stays above windowed games** when always-on-top is on
 - **Size tiers** — 200 / 150 / 125 / 100 / 75 / 50 / 25% (whole-number steps), pet and dialogue bubble scale together; resizing keeps Flowey on screen
@@ -248,9 +305,55 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 - **One-click update** — Flowey tells you when a new version is out, and the tray gets an "Update to vX" entry that downloads, verifies, replaces and restarts for you (from 3.3.0 on; see [Upgrading to 3.3.0 and one-click update](#upgrading-to-330-and-one-click-update))
 - **Data survives upgrades** — from 3.2.0 on, settings and stats live in a fixed folder
 
-### Battle (dodge the pellets)
+### Screenshots (3.6.0)
 
-Right-click Flowey → 战斗 (FIGHT) to play a small dodging game against him: keep dodging for as long as you can (endless mode).
+<p align="center">
+  Right-click menu<br>
+  <img src="docs/screenshots/menu.jpg" alt="Right-click menu" width="420">
+</p>
+
+<p align="center">
+  Choosing level mode<br>
+  <img src="docs/screenshots/level-mode-menu.jpg" alt="Choosing level mode" width="420">
+</p>
+
+<p align="center">
+  Flowey talks<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="Flowey talks" width="420">
+</p>
+
+<p align="center">
+  Dodging bullets<br>
+  <img src="docs/screenshots/rain.png" alt="Dodging bullets" width="420">
+</p>
+
+<p align="center">
+  Attack bar<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="Attack bar" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
+
+### Level mode
+
+New in 3.6.0. Unlike the endless mode below, this is a story-driven, turn-based fight: one tutorial plus 3 levels.
+
+- **How to open it** — right-click Flowey → 战斗 (FIGHT) → 关卡模式 (level mode). The window opens where Flowey is; the real Flowey hides and the Flowey you see is the one inside the window. When you close the window he comes back to where he was. 无限模式 (endless mode) is the original dodging game, see the next section.
+- **Tutorial** — the first time, you start in the tutorial where Flowey teaches you to "touch the friendliness pellet". There are no buttons to press and deaths are not counted. Level 1 unlocks once the tutorial is done.
+- **Timeline** — after the tutorial, opening level mode always starts at the timeline: one row per level, the next level unlocks when you clear the previous one, cleared levels are marked with ★ and a count. Pick with Up/Down or W / S, then Space or click. Replaying a cleared level is also done here.
+- **A turn** — each turn you pick FIGHT / ACT / ITEM / MERCY, then dodge pellets in a small box. FIGHT needs a well-timed attack bar; ACT lets you check, threaten or flirt; ITEM lets you eat something to heal; MERCY only works once Flowey has softened. Flowey goes through three phases, with different lines and patterns each time — how to win is for you to find out.
+- **The heart** — controlled with the mouse or WASD / arrow keys. HP differs per level (20 in level 1, 30 in levels 2 and 3). Pellet colours are the same as in endless mode (white / blue / orange / green); Flowey explains a colour the first time it shows up.
+- **Saving** — progress (tutorial done or not, how far you have unlocked, clear counts, death counts, …) is stored in `stats.json` under `level_progress` and survives restarts. After dying you can hit "try again"; closing the window is fine too — next time you come back to the timeline.
+- **Drag the edges or corners to enlarge the window** — the level window is one black window; move the mouse to an edge or corner and drag to scale it proportionally, handy on big screens.
+- **How it differs from endless mode** — endless mode is about dodging for as long as you can, with three difficulties and a best-time record; level mode has a story and lines, an HP bar, turns and a saved progress, but no leaderboard. Some patterns are shared, but the level box is smaller and the patterns are re-laid out for it; the numbers of the two modes do not affect each other.
+
+### Endless mode (dodge the pellets)
+
+Right-click Flowey → 战斗 (FIGHT) → 无限模式 (endless mode) to play a small dodging game against him: keep dodging for as long as you can (endless mode).
 
 - **Starting** — the battle window appears next to Flowey, and the pellets come from his direction. First pick a difficulty: `* 一级` (level 1), `* 二级` (level 2) or `* 三级` (level 3) with Up/Down or W/S, or click one; press Space, or click one of the rows, to start. Flowey remembers the level you picked last time. To leave, press Esc or click the × in the top-right corner.
 - **Playing** — use the mouse (the red heart chases the cursor at a limited speed, it doesn't teleport) or WASD / the arrow keys. You have 20 HP; a hit costs HP and gives you 1 second of invincibility. When the heart turns blue it falls under gravity: jump with Space / Up / a click. Press P or Esc to pause; the game also pauses by itself whenever the window loses focus (for example when you click another window) — click the window or press Space / P to continue.
@@ -264,9 +367,16 @@ Right-click Flowey → 战斗 (FIGHT) to play a small dodging game against him: 
 - **Sound** — the battle sound effects (hit, heal, heart turns blue, heart breaks) and the game-over music follow SAVE (存档点) → 静音 (mute) and 音量 (volume); turning mute on stops music that is playing right away. The small "blip / click" sounds in the battle menu follow the 界面音效 (UI sounds) switch.
 - **Flowey during a battle** — he is busy watching you dodge: he ignores clicks, dragging and right-clicks, and stops his random chatter. He does talk during the battle (start, getting hit, surviving 1 / 5 / 10 minutes, being defeated, a new record); the lines are in `dialogues_battle.json`, which you can edit. The battle window closes by itself when you hide, lock or quit Flowey.
 
+### What's new in 3.6.0
+
+- **New "关卡模式" (level mode)** — right-click → 战斗 → 关卡模式. A tutorial plus 3 levels, a full turn-based battle (FIGHT / ACT / ITEM / MERCY), Flowey's three phases of lines and patterns, a timeline level select and a saved progress. See [Level mode](#level-mode)
+- **The old "战斗" is now called "无限模式" (endless mode)** — gameplay, numbers and records are unchanged; it now sits next to level mode in the 战斗 submenu
+- **The level window can be enlarged by dragging its edges or corners** — proportional scaling
+- **Voices in level mode** — Flowey's speech and the narration text type with sound
+
 ### What's new in 3.5.0
 
-- **New "战斗" (Battle) — an endless dodging mode** — 17 patterns, two kinds of healing pellets (the one that drops from the top heals 2, the one with guards heals 3), three difficulty levels (level 1 / 2 / 3), a best-time record, battle sound effects and game-over music, and lines Flowey says during the battle. See [Battle (dodge the pellets)](#battle-dodge-the-pellets)
+- **New "战斗" (Battle) — an endless dodging mode** — 17 patterns, two kinds of healing pellets (the one that drops from the top heals 2, the one with guards heals 3), three difficulty levels (level 1 / 2 / 3), a best-time record, battle sound effects and game-over music, and lines Flowey says during the battle. See [Battle (dodge the pellets)](#endless-mode-dodge-the-pellets)
 - **The stats panel now shows battle records** — one row per difficulty
 - **Privacy notes updated** — [Network & privacy](#network--privacy) now spells out how API chat works
 
@@ -383,6 +493,8 @@ Output goes to `dist\FloweyPet\`. The dialogue JSON files are listed in the spec
 
 - *Undertale* and Flowey are created by Toby Fox. This is an unofficial fan work, not affiliated with or endorsed by Toby Fox.
 - Character art, the battle screen's images and sounds (including the game-over music) and some other sound effects are adapted from *Undertale* for this fan project; all rights remain with the original creator.
+- The assets used by level mode (3.6.0) also come from *Undertale*; all rights belong to Toby Fox, and this project is non-commercial: the white speech bubble, the GAME OVER lettering, Flowey's talking sounds (`snd_floweytalk1` / `snd_floweytalk2`) and the typing sound of the narration text (`snd_txt2`).
+- The "spaghetti" in the levels is a nod (a meme) to Papyrus, not an original asset.
 - Menu sound effects come from a free *Undertale* fan-made asset pack — thanks to all the fan creators who make things for *Undertale* out of love.Thanks to Bilibili user Shilao Zimiao for providing the select audio and save file audio.
 - Fonts:
   - [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font) by TakWolf, SIL Open Font License 1.1 (`assets/fonts/FUSION-PIXEL-LICENSE.txt`)

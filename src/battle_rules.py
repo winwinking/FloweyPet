@@ -46,7 +46,14 @@ HEART_HALF_H = 8  # 网页版是 6
 HIT_RADIUS_BASE = 5.5
 HIT_RADIUS_PER_SIZE = 3
 IFRAME_SECONDS = 1.0
-MOVING_SPEED = 18  # 位移速度(px/s)超过它才算"在动"(蓝/橙颗粒用)
+MOVING_SPEED = 18  # 3.5.0 的"在动"阈值(单个子步的位移速度);3.6.0 起不再用它,见 MOVE_WINDOW_S / MOVE_DIST
+# "在动"(蓝/橙颗粒用)按玩家的操作算:键盘有方向键按着 = 在动(松开立刻不动,没有残余);鼠标模式看最近 MOVE_WINDOW_S 秒
+# 里红心的净位移 >= MOVE_DIST 逻辑像素(吸收手抖:目标抖 1~2px 不算动;也不会因为红心一个子步就追上目标、
+# 同一帧后面的子步位移为 0 而误判成"停了")。3.5.0 是按单个子步位移 / dt > 18px/s 判的,两头都不对。
+# 阈值的理由: 手抖/鼠标回报的来回摆幅一般不超过 4px(±2),净位移比它大一点就够了;5px/0.1s = 50px/s,
+# 真正的躲避移动(红心追鼠标最快 210px/s,键盘 140px/s)远在它上面;窗口 0.1 秒约 6 个子步,足够抹平"追上目标就停一个子步"。
+MOVE_WINDOW_S = 0.1
+MOVE_DIST = 5.0
 HIT_LINE_COOLDOWN = 8.0
 HIT_LINE_CHANCE = 0.5
 
@@ -108,7 +115,7 @@ EV_DEATH = "death"
 EV_NEW_RECORD = "new_record"
 
 Event = namedtuple("Event", "kind data")
-PelletView = namedtuple("PelletView", "x y ang color size waiting owner")
+PelletView = namedtuple("PelletView", "x y ang color size waiting owner from_speaker", defaults=(False,))
 Snapshot = namedtuple(
     "Snapshot",
     "running over el hp max_hp iframe best god difficulty arena soul_x soul_y blue moving "
@@ -132,7 +139,7 @@ class Speaker(object):
 class Pellet(object):
     __slots__ = (
         "x", "y", "vx", "vy", "ax", "ay", "age", "ang", "color", "size", "owner",
-        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal",
+        "wait", "orbit", "home", "drag", "bounces", "entered", "split_at", "dead", "heal", "burst_k", "from_speaker",
     )
 
     def __init__(self, x, y, vx, vy, **extra):
@@ -147,10 +154,12 @@ class Pellet(object):
         self.color = "white"
         self.size = 1
         self.owner = 0
+        self.from_speaker = False  # True = 从小花(发射点)出生的: 关卡窗口里在"小花和框顶之间"那一段也画出来(判定不变)
         self.wait = None  # 不为 None = 停顿突袭里还没动、也不碰撞的颗粒
         self.orbit = None
         self.home = 0.0
         self.heal = DEFAULT_HEAL  # 只有绿颗粒用:吃到回多少血
+        self.burst_k = 1.9  # 只有停顿突袭的颗粒用:放出去的速度 = v() x 它(关卡模式的小框里调慢)
         self.drag = 0.0
         self.bounces = 0
         self.entered = False
@@ -212,7 +221,9 @@ class InputState(object):
 class Soul(object):
     """红心。红色:键盘八方向 / 鼠标限速追赶;蓝色(blue_t>0):重力 + 跳跃。"""
 
-    def __init__(self, arena):
+    def __init__(self, arena, half_w=HEART_HALF_W, half_h=HEART_HALF_H):
+        self.half_w = float(half_w)  # 红心半宽 / 半高: 无尽模式用上面的 8(原来的常数);关卡模式 tune["heart_half"] 缩成原版比例
+        self.half_h = float(half_h)
         self.x = arena.x + arena.w / 2
         self.y = arena.y + arena.h * 0.65
         self.tx = self.x
@@ -222,6 +233,9 @@ class Soul(object):
         self.blue_t = 0.0
         self.jump_queued = False
         self.moving = False
+        self._t = 0.0
+        self._trail = []  # [(时刻, x, y)],最近 MOVE_WINDOW_S 秒的位置(鼠标模式判"在动"用)
+        self._had_keys = False
 
     @property
     def blue(self):
@@ -255,13 +269,13 @@ class Soul(object):
             self.jump_queued = False
             self.vy += GRAVITY * dt
             self.y += self.vy * dt
-            floor = b.y + b.h - HEART_HALF_H
+            floor = b.y + b.h - self.half_h
             if self.y >= floor:
                 self.y = floor
                 self.vy = 0.0
                 self.ground = True
-            if self.y <= b.y + HEART_HALF_H:
-                self.y = b.y + HEART_HALF_H
+            if self.y <= b.y + self.half_h:
+                self.y = b.y + self.half_h
                 self.vy = max(0.0, self.vy)
             if self.blue_t <= 0:
                 self.tx = self.x
@@ -283,9 +297,25 @@ class Soul(object):
             else:
                 self.x += ddx / d * st
                 self.y += ddy / d * st
-        self.x = clamp(self.x, b.x + HEART_HALF_W, b.x + b.w - HEART_HALF_W)
-        self.y = clamp(self.y, b.y + HEART_HALF_H, b.y + b.h - HEART_HALF_H)
-        self.moving = math.hypot(self.x - px, self.y - py) / dt > MOVING_SPEED
+        self.x = clamp(self.x, b.x + self.half_w, b.x + b.w - self.half_w)
+        self.y = clamp(self.y, b.y + self.half_h, b.y + b.h - self.half_h)
+        self._update_moving(dt, kx, ky)
+
+    def _update_moving(self, dt, kx, ky):
+        self._t += dt
+        keys = bool(kx) if self.blue_t > 0 else bool(kx or ky)  # 蓝心模式上键是"跳",不算移动键
+        if keys:
+            self.moving = True
+            self._trail = []
+        else:
+            if self._had_keys:
+                self._trail = []  # 刚松开键盘: 不留残余,立刻算没动
+            self._trail.append((self._t, self.x, self.y))
+            while len(self._trail) > 1 and self._trail[1][0] <= self._t - MOVE_WINDOW_S:
+                self._trail.pop(0)
+            t0, x0, y0 = self._trail[0]
+            self.moving = math.hypot(self.x - x0, self.y - y0) >= MOVE_DIST
+        self._had_keys = keys
 
 
 # ------------------------------------------------------------------ 导演
@@ -362,7 +392,7 @@ class EndlessDirector(Director):
             return
 
         if battle.el >= self.heal_at:
-            if battle.hp < MAX_HP and battle.soul.blue_t <= 0:
+            if battle.hp < battle.max_hp and battle.soul.blue_t <= 0:
                 battle.start_pattern(HEAL_ORDER[self.heal_turn % len(HEAL_ORDER)])
                 self.heal_turn += 1
             self.heal_at = battle.el + battle.rnd(35, 50)
@@ -389,7 +419,7 @@ class EndlessDirector(Director):
 #   _task_xxx(battle, p)    延迟任务到点时执行;红心/框的位置、速度 V() 都在这
 #                           一刻才取,和网页版闭包里的取值时机一致
 def _start_rain(bt):
-    n = 4 + int(math.floor(min(bt.el / 30, 4)))
+    n = bt.count(4 + int(math.floor(min(bt.el / 30, 4))))
     for i in range(n):
         bt.schedule(i * 0.14, "rain")
 
@@ -415,7 +445,7 @@ def _start_ring(bt):
 
 
 def _start_aimed(bt):
-    for k in range(3):
+    for k in range(bt.count(3)):
         bt.schedule(k * 0.32, "aimed")
 
 
@@ -427,11 +457,14 @@ def _task_aimed(bt, p):
     base = math.atan2(bt.soul.y - y, bt.soul.x - x)
     sp = bt.v() * 1.35
     for j in (-1, 0, 1):
-        bt.add(x, y, math.cos(base + j * 0.15) * sp, math.sin(base + j * 0.15) * sp)
+        a = base + j * 0.15
+        if bt.aim_bias:  # 关卡模式:故意打偏,每颗随机取符号
+            a += bt.aim_bias if bt.rng.random() < 0.5 else -bt.aim_bias
+        bt.add(x, y, math.cos(a) * sp, math.sin(a) * sp)
 
 
 def _start_bounce(bt):
-    for i in range(4):
+    for i in range(bt.count(4)):
         bt.schedule(i * 0.25, "bounce")
 
 
@@ -453,10 +486,10 @@ def _task_fan(bt, p):
     ox, oy = bt.speakers[0].origin
     base = math.atan2(bt.soul.y - oy, bt.soul.x - ox)
     sp = bt.v() * 1.05
-    n = 7
+    n = bt.count(7)
     for i in range(n):
         a = base + (i - (n - 1) / 2.0) * 0.16 + (0.08 if r else 0)
-        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0)
+        bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp, owner=0, from_speaker=True)
 
 
 def _wall_line(bt, color, hole, speed_k):
@@ -510,7 +543,7 @@ def _task_soul(bt, p):
 
 
 def _start_burst(bt):
-    n = 10
+    n = bt.count(10)
     R = 80
     off = bt.rng.random() * math.pi
     b = bt.arena
@@ -524,8 +557,8 @@ def _start_burst(bt):
 def _start_homing(bt):
     b = bt.arena
     corners = [(b.x - 6, b.y - 6), (b.x + b.w + 6, b.y - 6), (b.x - 6, b.y + b.h + 6), (b.x + b.w + 6, b.y + b.h + 6)]
-    for i, c in enumerate(corners):
-        bt.schedule(i * 0.2, "homing", c=c)
+    for i in range(bt.count(4)):
+        bt.schedule(i * 0.2, "homing", c=corners[i % 4])
 
 
 def _task_homing(bt, p):
@@ -541,7 +574,7 @@ def _start_spiral(bt):
     ex = b.x + 20 if left else b.x + b.w - 20
     ey = b.y + 20
     a0 = bt.rng.random() * 6
-    for i in range(16):
+    for i in range(bt.count(16)):
         bt.schedule(i * 0.1, "spiral", ex=ex, ey=ey, a0=a0, i=i)
 
 
@@ -593,7 +626,7 @@ def _task_laser(bt, p):
     line = p["line"]
     sp = bt.v() * 2.6
     from_start = bt.rng.random() < 0.5
-    for i in range(7):
+    for i in range(bt.count(7)):
         if horizontal:
             x = b.x - 8 - i * 11 if from_start else b.x + b.w + 8 + i * 11
             bt.add(x, line[1], sp if from_start else -sp, 0)
@@ -603,7 +636,7 @@ def _task_laser(bt, p):
 
 
 def _start_boomerang(bt):
-    for i in range(5):
+    for i in range(bt.count(5)):
         bt.schedule(i * 0.13, "boomerang")
 
 
@@ -614,14 +647,14 @@ def _task_boomerang(bt, p):
 
 
 def _start_shrink(bt):
-    bx, by, bw, bh = BASE_BOX
+    bx, by, bw, bh = bt.arena.base
     cx = bx + bw / 2
     cy = by + bh / 2
     w = bw * 0.6
     h = bh * 0.6
     bt.arena.set_target(cx - w / 2, cy - h / 2, w, h)
     bt.schedule(BY["shrink"].dur - 0.6, "shrink_restore")
-    for i in range(3):
+    for i in range(bt.count(3)):
         bt.schedule(0.8 + i * 1.0, "shrink_drop")
 
 
@@ -638,7 +671,7 @@ def _start_heal_drop(bt):
     """一颗绿颗粒从框顶随机位置垂直慢慢落下(速度和 heal 横飘的一样),没有护卫,回 2。"""
     b = bt.arena
     x = bt.rnd(b.x + 6, b.x + b.w - 6)
-    bt.add(x, b.y - 8, 0, bt.v() * 0.45, color="green")
+    bt.add(x, b.y - 8, 0, bt.v() * 0.45, color="green", heal=bt.heal_amount.get("healDrop", DEFAULT_HEAL))
 
 
 def _start_heal(bt):
@@ -647,10 +680,14 @@ def _start_heal(bt):
     from_left = bt.rng.random() < 0.5
     x = b.x - 10 if from_left else b.x + b.w + 10
     sp = bt.v() * 0.45 * (1 if from_left else -1)
-    bt.add(x, y, sp, 0, color="green", heal=HEAL_WITH_GUARDS)
+    bt.add(x, y, sp, 0, color="green", heal=bt.heal_amount.get("heal", HEAL_WITH_GUARDS))
     for ox, oy in ((0, -13), (0, 13), (13 if from_left else -13, 0)):
         bt.add(x + ox, y + oy, sp, 0)
 
+
+# 3.6.0 关卡模式的小框(70 高)里重新摆的招式: Battle(tune=...) 不为空时,start_pattern 优先用这里的版本
+# (在 level_patterns.py 里注册);tune 为空(无尽模式、默认)时一律走下面 PATTERN_STARTERS 里原来的版本,一个数字都没动。
+TUNED_STARTERS = {}
 
 PATTERN_STARTERS = {
     "rain": _start_rain,
@@ -699,29 +736,55 @@ class Battle(object):
     """
 
     def __init__(self, difficulty="normal", seed=None, rng=None, practice="auto", god=False,
-                 speakers=None, best=0.0, director=None):
+                 speakers=None, best=0.0, director=None, arena_box=None, diff=None, max_hp=None, hp=None,
+                 speed_mult=None, count_mult=1.0, aim_bias=0.0, endless=True, heal_amount=None, iframe_s=None, tune=None):
+        # 3.6.0 关卡模式的可选参数(全部默认 = 3.5.0 行为):
+        #   arena_box   战斗框基准矩形 (x,y,w,h),默认 BASE_BOX
+        #   diff        覆盖 DIFF[difficulty] 里的键(mult/dmg/gap/...)
+        #   max_hp/hp   最大血量 / 开局血量(默认 MAX_HP / max_hp)
+        #   speed_mult  不为 None 时 mult() 固定返回它(没有时间斜坡、不乘难度 mult)
+        #   count_mult  颗粒数量倍率(bt.count();ring/orbit 的缺口不乘)
+        #   aim_bias    aimed 每颗额外偏移的角度(弧度,正负随机)
+        #   endless     False = 没有里程碑/纪录/"被打中"台词(回合制的台词由关卡层决定)
+        #   heal_amount {"heal":n,"healDrop":n} 绿颗粒回血量覆盖
+        #   iframe_s    受伤后无敌秒数,默认 IFRAME_SECONDS
+        #   tune        {招式key: {旋钮: 值}, "pellet_size": 倍率}:关卡模式小框里的重新摆法(见 TUNED_STARTERS / level_patterns.py),
+        #               默认 None = 空 = 3.5.0 的原样
         if difficulty not in DIFF:
             raise ValueError("unknown difficulty: %r" % (difficulty,))
         self.difficulty = difficulty
-        self.diff = DIFF[difficulty]
+        self.diff = dict(DIFF[difficulty])
+        if diff:
+            self.diff.update(diff)
         self.rng = rng if rng is not None else random.Random(seed)
         self.god = bool(god)
         self.speakers = list(speakers) if speakers else [Speaker()]
         self.best = float(best)
-        self.max_hp = MAX_HP
+        self.max_hp = int(max_hp) if max_hp is not None else MAX_HP
+        self.fixed_mult = float(speed_mult) if speed_mult is not None else None
+        self.count_mult = float(count_mult)
+        self.aim_bias = float(aim_bias)
+        self.endless = bool(endless)
+        self.heal_amount = dict(heal_amount) if heal_amount else {}
+        self.iframe_s = float(iframe_s) if iframe_s is not None else IFRAME_SECONDS
+        self.tune = dict(tune) if tune else {}
+        self.pellet_scale = float(self.tune.get("pellet_size", 1.0))
 
-        self.arena = Arena()
-        self.soul = Soul(self.arena)
+        self.arena = Arena(arena_box if arena_box is not None else BASE_BOX)
+        hh = float(self.tune.get("heart_half", HEART_HALF_W))
+        self.hit_scale = float(self.tune.get("hit_scale", 1.0))  # 判定半径倍率(关卡模式红心 / 颗粒缩小后跟着缩)
+        self.soul = Soul(self.arena, hh, hh)
         self.inp = InputState()
         self.director = director if director is not None else EndlessDirector(practice)
 
         self.running = False
         self.over = False
         self.el = 0.0
-        self.hp = MAX_HP
+        self.hp = int(hp) if hp is not None else self.max_hp
+        self.hit_count = 0  # 实际扣过血的次数(关卡模式数"完美回合"用;无敌期内/god 不算)
         self.iframe = 0.0
         self.hit_line_cd = 0.0
-        self.milestones = list(MILESTONES)
+        self.milestones = list(MILESTONES) if self.endless else []
         self.flash = ""
         self.flash_t = 0.0
         self.pellets = []
@@ -731,7 +794,15 @@ class Battle(object):
         self._events = []
 
     # --- 小工具(花样和导演用) ---
+    def count(self, n):
+        """数量倍率:默认 1.0 时原样返回 n;最少 1 颗。"""
+        if self.count_mult == 1.0:
+            return n
+        return max(1, int(math.floor(n * self.count_mult + 0.5)))
+
     def mult(self):
+        if self.fixed_mult is not None:
+            return self.fixed_mult
         return self.diff["mult"] * min(1.6, 1 + self.el / 180)
 
     def v(self):
@@ -757,13 +828,18 @@ class Battle(object):
         self.tasks.append({"t": delay, "kind": kind, "params": params})
 
     def add(self, x, y, vx, vy, **extra):
+        if self.pellet_scale != 1.0:  # 关卡模式小框里颗粒按比例缩小(判定半径和画的大小都跟着 size 走)
+            extra["size"] = extra.get("size", 1) * self.pellet_scale
         p = Pellet(x, y, vx, vy, **extra)
         self.pellets.append(p)
         self.spawn_count += 1
         return p
 
     def start_pattern(self, key):
-        PATTERN_STARTERS[key](self)
+        if self.tune and key in TUNED_STARTERS and key in self.tune:
+            TUNED_STARTERS[key](self)
+        else:
+            PATTERN_STARTERS[key](self)
 
     def begin_pattern(self, pattern):
         self.emit(EV_NEW_PATTERN, key=pattern.key, name=pattern.name)
@@ -809,13 +885,14 @@ class Battle(object):
         if self.iframe > 0 or self.god:
             return False
         self.hp = max(0, self.hp - self.diff["dmg"])
-        self.iframe = IFRAME_SECONDS
+        self.hit_count += 1
+        self.iframe = self.iframe_s
         fatal = self.hp <= 0
         self.emit(EV_HIT, damage=self.diff["dmg"], hp=self.hp, fatal=fatal)
         if fatal:
             self._game_over()
             return True
-        if self.hit_line_cd <= 0 and self.rng.random() < HIT_LINE_CHANCE:
+        if self.endless and self.hit_line_cd <= 0 and self.rng.random() < HIT_LINE_CHANCE:
             self.say("hit")
             self.hit_line_cd = HIT_LINE_COOLDOWN
         return False
@@ -825,11 +902,13 @@ class Battle(object):
         self.over = True
         is_record = False
         set_best = False
-        if not self.god and self.el > self.best:
+        if self.endless and not self.god and self.el > self.best:
             is_record = self.best > 0  # 第一次打出成绩不算"破纪录"
             set_best = True
             self.best = self.el
         self.emit(EV_DEATH, time=self.el, best=self.best, set_best=set_best, is_record=is_record)
+        if not self.endless:
+            return
         if is_record:
             self.emit(EV_NEW_RECORD, seconds=self.el)
             self.say("record")
@@ -883,7 +962,7 @@ class Battle(object):
                 p.wait -= dt
                 if p.wait <= 0:
                     a = math.atan2(sy - p.y, sx - p.x)
-                    sp = self.v() * 1.9
+                    sp = self.v() * p.burst_k
                     p.vx = math.cos(a) * sp
                     p.vy = math.sin(a) * sp
                     p.ang = a
@@ -932,7 +1011,7 @@ class Battle(object):
                         p.bounces -= 1
                 if p.split_at and p.age >= p.split_at:
                     p.dead = True
-                    n = 12
+                    n = self.count(self.tune.get("split", {}).get("n", 12))
                     off = self.rng.random()
                     for q in range(n):
                         aa = off + q * math.pi * 2 / n
@@ -942,10 +1021,10 @@ class Battle(object):
             if inside:
                 p.entered = True
             if (not p.dead and p.wait is None and inside
-                    and math.hypot(p.x - sx, p.y - sy) < HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size):
+                    and math.hypot(p.x - sx, p.y - sy) < (HIT_RADIUS_BASE + HIT_RADIUS_PER_SIZE * p.size) * self.hit_scale):
                 if p.color == "green":
                     before = self.hp
-                    self.hp = min(MAX_HP, self.hp + p.heal)
+                    self.hp = min(self.max_hp, self.hp + p.heal)
                     p.dead = True
                     self.emit(EV_HEAL, hp=self.hp, amount=p.heal, gained=self.hp - before)
                 elif p.color == "blue":
@@ -974,7 +1053,7 @@ class Battle(object):
             iframe=self.iframe, best=self.best, god=self.god, difficulty=self.difficulty,
             arena=self.arena.rect(), soul_x=self.soul.x, soul_y=self.soul.y, blue=self.soul.blue,
             moving=self.soul.moving,
-            pellets=tuple(PelletView(p.x, p.y, p.ang, p.color, p.size, p.wait is not None, p.owner) for p in self.pellets),
+            pellets=tuple(PelletView(p.x, p.y, p.ang, p.color, p.size, p.wait is not None, p.owner, p.from_speaker) for p in self.pellets),
             warnings=tuple((w["line"], w["t"]) for w in self.warnings),
             active_names=tuple(names), breather=self.director.is_breather(),
             flash=self.flash, flash_t=max(0.0, self.flash_t), spawn_count=self.spawn_count,

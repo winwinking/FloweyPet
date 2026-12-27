@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from PyQt6.QtCore import QObject, QTimer
 
+import level_save
 from error_log import log_exception, log_message
 from paths import STATS_PATH
 from user_data import atomic_write_json, quarantine_bad_file
@@ -48,6 +49,8 @@ DEFAULTS = {
     # 战斗(躲颗粒)每个难度的最高坚持秒数(保留 1 位小数)。嵌套 dict 会被 _deep_merge 逐键补默认值,
     # 所以老 stats.json 没有这个键、或只有其中一档,都会自动补齐。无敌(测试)模式不记。
     "battle_best": {"gentle": 0.0, "normal": 0.0, "evil": 0.0},
+    # 关卡模式(时间线)的存档,字段说明见 level_save.DEFAULT_PROGRESS。读进来之后会清洗一遍。
+    "level_progress": level_save.DEFAULT_PROGRESS,
 }
 
 BATTLE_DIFFICULTIES = ("gentle", "normal", "evil")
@@ -92,6 +95,8 @@ class Stats(QObject):
         super().__init__()
         self.config = config
         self.data = _load()
+        # 类型坏了退回默认;顺便保证它不是 DEFAULTS 里那个对象(关卡模式会原地改它)
+        self.data["level_progress"] = level_save.clean(self.data.get("level_progress"))
         self._migrate_bogus_latest_active()
         self._migrate_reminder_schema()
         self._migrate_flirt_schema()
@@ -224,6 +229,11 @@ class Stats(QObject):
         self.data["battle_best"] = best
         self.save()
         return True
+
+    # ---------------------------------------------------------------- levels
+    def level_progress(self):
+        """关卡模式的存档:直接改 self.data["level_progress"],改完由调用方调 save()。"""
+        return level_save.LevelProgress(self.data["level_progress"])
 
     def record_flirt(self):
         """One successful "调情" trigger (basic click or the confront-confirm
