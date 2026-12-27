@@ -62,7 +62,7 @@ class _Audio:
 
 
 METHODS = (
-    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_on_level_zoom_changed", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
+    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_replay_level_deferred", "_level_hidden_guard", "_on_pomodoro_tick", "_on_show_requested", "_on_level_zoom_changed", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -100,6 +100,9 @@ def make_pet(x=310, y=200, w=BASE_W, h=BASE_H, progress=None):
     pet.isVisible.return_value = True
     pet.setVisible.side_effect = lambda v: setattr(pet.isVisible, "return_value", bool(v))
     pet._level_pet_hidden = False
+    pet._level_deferred = []
+    pet.pomodoro.is_running = False
+    pet._pending_quit = False
     pet.pomodoro_display.isVisible.return_value = False
     pet.x.return_value, pet.y.return_value = x, y
     pet.width.return_value, pet.height.return_value = w, h
@@ -485,6 +488,64 @@ check("菜单里点'* 无限模式' -> 还是开躲颗粒窗口(行为不变)", 
 close_win(pet)
 leaf_actions = [i["action"] for i in fight["items"]]
 check("'* 关卡模式'那项是点的时候才去找 pet._open_level(菜单建好之后替换也生效)", leaf_actions[0] is not pet._open_level)
+
+# ===================================================================== 10 第 9 轮: 真小花藏着期间的番茄钟 / 到点的话 / 兜底
+pet = make_pet()
+pet.pomodoro.is_running = True
+pet.pomodoro.remaining = 1200
+win = open_level(pet)
+check("真小花藏起来时番茄钟倒计时弹窗也收起来(hide_display 被叫)", pet.pomodoro_display.hide_display.called)
+pet.pomodoro_display.set_time.reset_mock()
+pet._on_pomodoro_tick()
+check("藏着期间每秒一次的 tick 不再把倒计时弹窗显示出来(set_time 不叫),计时本身没停(pomodoro 对象没被动)", not pet.pomodoro_display.set_time.called and not pet.pomodoro.cancel.called)
+pet.dm.speak.reset_mock()
+pet.dm._current_priority = 30
+pet.dm.busy = True
+pet._on_show_requested([{"text": "番茄钟到点啦", "face": "smile"}], "pomodoro_focus_done")
+pet.dm.busy = True
+pet._on_show_requested([{"text": "该喝水了", "face": "neutral"}], "reminder_water")
+check("关卡窗口开着: 番茄钟 / 提醒到点的话不弹黑框、不让藏着的小花说话(对话框没显示)", not pet.dialogue_box.isVisible() and len(pet._level_deferred) == 2)
+check("记下来的话保留分类 / 内容,dm.busy 还回 False(不堵后面的话)", pet._level_deferred[0][0] == "pomodoro_focus_done" and pet._level_deferred[1][0] == "reminder_water" and pet.dm.busy is False)
+pet.dm.speak.reset_mock()
+pet.pomodoro_display.set_time.reset_mock()
+win.close()
+pump()
+spoken_cats = [c.args[0] for c in pet.dm.speak.call_args_list]
+check("关窗、after_* 说完以后补说: 先 level_after_*(如果有),再是攒下的两句", spoken_cats[-2:] == ["pomodoro_focus_done", "reminder_water"] and spoken_cats[-2:] == ["pomodoro_focus_done", "reminder_water"], spoken_cats)
+check("补说的话用 PRI_CHAT(排在 after_* 后面,不插队)", [c.kwargs.get("priority") for c in pet.dm.speak.call_args_list[-2:]] == [10, 10])
+check("关窗后番茄钟还在计时: 倒计时弹窗重新显示(set_time 被叫)", pet.pomodoro_display.set_time.called and pet._level_deferred == [])
+pet2 = make_pet()
+pet2.pomodoro.is_running = False
+w2 = open_level(pet2)
+pet2.pomodoro_display.set_time.reset_mock()
+w2.close()
+pump()
+check("关窗时番茄钟没在计时: 不显示倒计时弹窗", not pet2.pomodoro_display.set_time.called)
+
+# 兜底: 关卡窗口没走正常关窗流程就没了
+pet = make_pet(900, 300, 180, 212)
+win = open_level(pet)
+check("藏着时兜底定时器在跑", pet._level_guard.start.called)
+pet._on_show_requested([{"text": "提醒", "face": "neutral"}], "reminder_x")
+pet.move.reset_mock()
+win.hide()  # 窗口不可见了,但 closed 没发
+pet._level_hidden_guard()
+check("兜底: 窗口不可见 -> 真小花在原位出来(没 move、setVisible(True))、不再是'藏着'", pet.isVisible() is True and pet._level_pet_hidden is False and not pet.move.called and pet._battle_win is None)
+check("兜底: 攒下的话补说、定时器停掉", [c.args[0] for c in pet.dm.speak.call_args_list][-1] == "reminder_x" and pet._level_guard.stop.called)
+pet = make_pet()
+win = open_level(pet)
+pet._battle_win = None  # 窗口引用丢了
+pet._level_hidden_guard()
+check("兜底: 窗口引用没了 -> 也出来", pet._level_pet_hidden is False and pet.isVisible() is True)
+pet = make_pet()
+win = open_level(pet)
+pet._level_hidden_guard()
+check("兜底: 窗口还在显示 -> 什么都不做", pet._level_pet_hidden is True and pet.isVisible() is False)
+close_win(pet)
+pet = make_pet()
+pet._level_pet_hidden = False
+pet._level_hidden_guard()
+check("兜底: 本来就没藏 -> 只是停定时器", pet._level_guard.stop.called)
 
 print()
 if FAILURES:

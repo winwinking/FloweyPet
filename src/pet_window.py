@@ -132,6 +132,19 @@ def _chat_visible(pet):
     return box is not None and box.isVisible()
 
 
+LEVEL_GUARD_MS = 2000  # 兜底检查间隔: 低频轮询而不是只听 destroyed,因为"窗口还在但被藏起来 / 没发 closed"也要兜住
+
+
+def _level_win_alive(win):
+    """关卡窗口还在、而且显示着。C++ 对象已经被销毁(RuntimeError)算没了。"""
+    if not isinstance(win, LevelWindow):
+        return False
+    try:
+        return bool(win.isVisible())
+    except RuntimeError:
+        return False
+
+
 def _battle_visible(pet):
     """True while the battle window (战斗) is open on screen. A module-level
     helper, not a method, like _chat_visible: a stand-in for PetWindow
@@ -235,6 +248,10 @@ class PetWindow(QWidget):
         self._level_saved_pos = None  # 打开关卡模式时为了给窗口腾地方把小花挪走了,这里记着原来的位置(关窗后挪回去)
         self._level_silent_close = False
         self._level_pet_hidden = False  # 关卡窗口开着时真小花藏起来了(见 _hide_pet_for_level)
+        self._level_deferred = []  # 藏着期间 dm 想说的话 [(category, segments, priority)],关窗、after_* 说完以后补说
+        self._level_guard = QTimer(self)  # 兜底: 关卡窗口没走正常关窗流程就没了,真小花不能一直藏着(见 _level_hidden_guard)
+        self._level_guard.setInterval(LEVEL_GUARD_MS)
+        self._level_guard.timeout.connect(self._level_hidden_guard)
         self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
@@ -529,6 +546,9 @@ class PetWindow(QWidget):
         self._tray.setToolTip(text)
 
     def _on_pomodoro_tick(self):
+        if (getattr(self, "_level_pet_hidden", False) is True):
+            self.pomodoro_display.hide_display()  # 关卡窗口开着、小花藏着: 倒计时弹窗收起来(计时照走,关窗后重新显示)
+            return
         if self.pomodoro.is_running:
             m, s = divmod(max(self.pomodoro.remaining, 0), 60)
             self.pomodoro_display.set_time(m, s)
@@ -560,6 +580,13 @@ class PetWindow(QWidget):
             # this came from dm._show()) -- harmless since the process
             # exits within EXIT_FAILSAFE_MS regardless.
             dialogue_log.log_event(f"退出锁定：拦截对话请求 category={category}")
+            return
+        if (getattr(self, "_level_pet_hidden", False) is True):
+            # 关卡窗口开着、真小花藏着: 不在窗口上面弹东西、不让藏着的小花说话。这句先记下来(分类 / 优先级原样),
+            # 关窗并且 after_* 说完以后再补(_replay_level_deferred)。dm.busy 还回 False,免得后面的话都被它堵住。
+            pri = getattr(self.dm, "_current_priority", PRI_CHAT)
+            self._level_deferred.append((category, segments, pri if isinstance(pri, int) else PRI_CHAT))
+            self.dm.busy = False
             return
         # Defensive: a DialogueArbiter preempt() (or anything else routed
         # through dm._show() while the box was already mid-typing) needs
@@ -976,7 +1003,7 @@ class PetWindow(QWidget):
             return  # inside the 0.5s debounce cooldown: state frozen, ignored
         self.stats.record_interaction()
         self._close_active_popup()
-        if getattr(self, "_level_pet_hidden", False):
+        if (getattr(self, "_level_pet_hidden", False) is True):
             _close_battle(self)  # 关卡窗口开着、真小花藏在里面: 先关窗(真小花回到原位),再按"隐身"处理
         if self.isVisible():
             _close_chat(self)
@@ -1798,7 +1825,7 @@ class PetWindow(QWidget):
         """主菜单 -> 战斗 -> 时间线(关卡模式)。和 _open_battle 共用同一个槽位 pet._battle_win:同一时间只有一个战斗窗口,
         已经开着任何一个(躲颗粒或时间线)就只拉到前面。不在小花离开/隐身/锁定时开。"""
         self._close_active_popup()
-        if self._pending_quit or self._locked or not (self.isVisible() or self._level_pet_hidden):
+        if self._pending_quit or self._locked or not (self.isVisible() or self._level_pet_hidden is True):
             return
         self.stats.record_interaction()
         win = self._battle_win
@@ -1846,16 +1873,20 @@ class PetWindow(QWidget):
         """真小花藏起来(像钻进窗口里了): 不说话、不响应点击 / 闲聊 / AFK(战斗中拦掉的那些照旧拦,靠 is_battling)。不是"隐身":
         不动 _pending_hide / arbiter,关窗时原样回来。"""
         self._level_pet_hidden = True
+        self._level_deferred = []
         self.dialogue_box.stop_immediately()
         self.dm.cut_off()
         self.level_bubble.stop_immediately()
+        self.pomodoro_display.hide_display()  # 番茄钟倒计时弹窗是独立窗口,小花藏了它不会跟着藏
         self.setVisible(False)
+        self._level_guard.start()
 
     def _show_pet_after_level(self, win):
         """关窗: 真小花出现在窗口里那朵小花此刻所在的屏幕位置(窗口被拖走了小花就留在新位置),直接显示、不播出土动画(原地不动)。"""
-        if not getattr(self, "_level_pet_hidden", False):
+        if not (getattr(self, "_level_pet_hidden", False) is True):
             return
         self._level_pet_hidden = False
+        self._level_guard.stop()
         if isinstance(win, LevelWindow):
             ax, ay = win.flowey_anchor_screen()
             avail = self._screen_avail_at(ax, ay - 10)
@@ -1868,6 +1899,39 @@ class PetWindow(QWidget):
         self._position_dialogue_box()
         if not self._dragging:
             self._enter_idle()
+        if self.pomodoro.is_running:
+            self._on_pomodoro_tick()  # 番茄钟还在计时: 倒计时弹窗重新显示
+
+    def _replay_level_deferred(self):
+        """藏着期间攒下的话(番茄钟到点 / 提醒 ...)补说。关窗时先说了 after_*(优先级 PRI_CHAT)的话,这些统一用 PRI_CHAT 排在它后面
+        (原来优先级高的会插到 after_* 前面),彼此之间保持原来的先后(优先级高的在前)。退出锁定中直接丢。"""
+        items = sorted(self._level_deferred, key=lambda t: -t[2])
+        self._level_deferred = []
+        if self._pending_quit:
+            return
+        for category, segments, _pri in items:
+            self.dm.speak(category, segments, priority=PRI_CHAT)
+
+    def _level_hidden_guard(self):
+        """兜底(定时器,每 2 秒): 真小花藏着、但关卡窗口已经不在了 / 不可见(异常、被销毁、closed 没发)-> 小花在原位出来。
+        选定时器不选 destroyed 信号: 窗口"还在但没显示 / 没发 closed"destroyed 也不会触发,轮询一个条件两种情况都兜住。"""
+        if self._level_pet_hidden is not True:
+            self._level_guard.stop()
+            return
+        win = self._battle_win
+        if _level_win_alive(win):
+            return
+        self._battle_win = None
+        self._show_pet_after_level(None)  # 窗口没了,小花留在藏起来之前的位置
+        self._replay_level_deferred()
+        self._level_silent_close = False
+        try:
+            if win is not None:
+                QTimer.singleShot(0, win.deleteLater)
+        except RuntimeError:
+            pass
+        self.audio.release_battle_sounds()
+        self._reschedule_afk_timers()
 
     def _level_body_cx(self):
         """小花身体的水平中心(PetWindow 内坐标,浮点): neutral 那一帧里非透明像素左右边界的中点。进关卡时算一次、之后固定
@@ -1986,6 +2050,7 @@ class PetWindow(QWidget):
         if isinstance(win, LevelWindow):
             self._show_pet_after_level(win)  # 先让真小花回到窗口里那朵小花的位置,再说关窗以后的话
             self._say_level_after_close(win)
+            self._replay_level_deferred()  # 藏着期间到点的番茄钟 / 提醒,排在 after_* 后面补说
         self._level_silent_close = False
         if win is not None:
             QTimer.singleShot(0, win.deleteLater)  # not inside its own closeEvent
