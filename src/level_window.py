@@ -2049,7 +2049,12 @@ class LevelWindow(QWidget):
         dx = self._flowey_dx()
         idx = self._flowey_burrow_index()
         face = self._flowey_face if isinstance(self._flowey_face, str) else "neutral"
-        pm = sprites.appear_neutral_frames[idx] if idx is not None else sprites.get_face(face, 0)
+        if idx is not None:
+            pm = sprites.appear_neutral_frames[idx]
+        elif face == "neutral":
+            pm = sprites.idle_frames[0]  # 默认表情 = 桌面小花待机时的那张微笑(assets/idle 的第 0 帧,桌面 _enter_idle 用的同一张)
+        else:
+            pm = sprites.get_face(face, 0)  # 台词 / 演出指定了别的表情: 照旧换,说完(face 回到 "neutral")再回待机微笑
         if pfx["flash"] > 0 and int(pfx["flash"] * 40) % 2 == 0:
             pm = whitened(pm)
         p.save()
