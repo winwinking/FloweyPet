@@ -1460,6 +1460,7 @@ class LevelWindow(QWidget):
         inp.right = any(k in self._keys for k in KEY_RIGHT)
 
     # ------------------------------------------------------------ 拖边 / 角缩放、按住小花那块区域拖动窗口
+    DRAG_THRESHOLD = 4  # 按住小花那条挪动不到这么多窗口像素 = 点击,不是拖窗口
     RESIZE_EDGE = 6  # 边缘感应区宽度(窗口像素);右上角 × 按钮优先,不被感应区挡住
     EDGE_L, EDGE_R, EDGE_T, EDGE_B = 1, 2, 4, 8
 
@@ -1514,7 +1515,8 @@ class LevelWindow(QWidget):
             self._rs = {"edges": e, "g": gp, "geo": QRect(self.geometry())}
             return True
         if self._in_flowey_strip(event.position()):
-            self._drag = {"g": gp, "pos": QPoint(self.x(), self.y())}
+            # 按下后挪不到 DRAG_THRESHOLD 窗口像素就松开 = 普通点击(mouseReleaseEvent 里补做原来的点击逻辑);挪够了才开始拖窗口
+            self._drag = {"g": gp, "pos": QPoint(self.x(), self.y()), "moved": False, "press": QPointF(event.position())}
             return True
         return False
 
@@ -1539,8 +1541,11 @@ class LevelWindow(QWidget):
 
     def _end_resize_or_drag(self):
         was = self._rs is not None
+        d = self._drag
         self._rs = None
         self._drag = None
+        if d is not None and not d["moved"]:
+            self._handle_click(d["press"])  # 没挪够: 当普通点击处理(和第 8 轮之前一样,比如脚本画面点一下推进台词)
         if was:
             self._clamp_to_screen()
             self.zoom_changed.emit(float(self._zoom))
@@ -1563,7 +1568,12 @@ class LevelWindow(QWidget):
             return
         if self._drag is not None:
             d = self._drag
-            self.move(d["pos"] + (event.globalPosition() - d["g"]).toPoint())
+            delta = event.globalPosition() - d["g"]
+            if not d["moved"]:
+                if (delta.x() ** 2 + delta.y() ** 2) ** 0.5 < self.DRAG_THRESHOLD:
+                    return
+                d["moved"] = True
+            self.move(d["pos"] + delta.toPoint())
             return
         if self._resizable and not self._wave_controls_mouse():
             cur = self._hover_cursor(event.position())
@@ -1599,7 +1609,10 @@ class LevelWindow(QWidget):
             return
         if self._begin_resize_or_drag(event):
             return
-        x, y = self._to_logic(event.position())
+        self._handle_click(event.position())
+
+    def _handle_click(self, pos):
+        x, y = self._to_logic(pos)
         pt = QPointF(x, y)
         if time.perf_counter() - self._opened_at < self._click_grace_s:
             return

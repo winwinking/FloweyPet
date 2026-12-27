@@ -94,7 +94,7 @@ mouse(win, "release", 0, 0)
 # 任意大小下鼠标坐标换算对
 win.set_zoom(2.0)
 x, y = win._to_logic(QPointF(win.width() / 2, win.height() / 2))
-check("2 倍大小下 _to_logic: 窗口中心 = 逻辑坐标中心", abs(x - 160) < 0.6 and abs(y + win._view_oy() - (win._canvas_h() / 2.0)) < 0.6 or abs(y - win._canvas_h() / 2.0 + win._view_oy()) < 0.6, (x, y))
+check("2 倍大小下 _to_logic: 窗口中心 = 逻辑坐标中心", abs(x - 160) < 0.6 and abs(y + win._view_oy() - (win._canvas_h() / 2.0)) < 0.6, (x, y))
 img = win.grab().toImage()
 check("2 倍大小画面按最近邻放大(整张图尺寸 = 窗口大小)", (img.width(), img.height()) == (win.width(), win.height()), (img.width(), img.height()))
 # 点在边缘感应区之外的按钮 / 小花那块区域拖窗口
@@ -107,6 +107,26 @@ mouse(win, "move", 0, 0, win.x() + 320 + 50, win.y() + 40 + 30)
 mouse(win, "release", 0, 0)
 check("拖动后窗口跟着挪(+50, +30)", (win.x(), win.y()) == (350, 230), (win.x(), win.y()))
 check("拖动窗口不发 zoom_changed(位置不记)", len(got) == n_got)
+# 拖动阈值: 按下后挪不到 4 窗口像素就松开 = 普通点击(脚本画面点一下推进台词);挪够 4 像素才拖窗口
+win.move(300, 200)
+clicks = []
+win._press_ok = lambda: clicks.append(1)
+win._click_grace_s = 0.0
+win.mode = lw.MODE_SCRIPT
+pos0 = (win.x(), win.y())
+mouse(win, "press", 320, 40)
+mouse(win, "move", 0, 0, win.x() + 320 + 2, win.y() + 40 + 2)
+check("挪 < 4 像素: 还没开始拖(窗口没动)", (win.x(), win.y()) == pos0 and win._drag is not None and not win._drag["moved"])
+mouse(win, "release", 320, 40)
+check("挪 < 4 像素就松开 = 普通点击: 走原来的点击逻辑(脚本画面推进台词)", clicks == [1] and win._drag is None and (win.x(), win.y()) == pos0, (clicks, win._drag))
+mouse(win, "press", 320, 40)
+mouse(win, "move", 0, 0, win.x() + 320 + 4, win.y() + 40)
+check("挪 >= 4 像素: 开始拖窗口", win._drag["moved"] and win.x() == pos0[0] + 4, (win.x(), win._drag))
+mouse(win, "move", 0, 0, win.x() + 320 + 1, win.y() + 40)
+mouse(win, "release", 0, 0)
+check("拖过的不算点击(不推进台词)", clicks == [1], clicks)
+win.mode = lw.MODE_END
+del win._press_ok
 # 弹幕进行中: 鼠标控制红心,不拖窗口、不缩放
 win.mode = lw.MODE_WAVE
 win._paused = False
