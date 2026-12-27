@@ -46,6 +46,38 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - **一键更新**：有新版本时小花会告诉你，托盘里会出现"更新到 vX"，点一下就会自动下载、校验、替换并重启（从 3.3.0 起可用，见[升级到 3.3.0 与一键更新](#升级到-330-与一键更新)）
 - **换版本不丢记录**：从 3.2.0 开始，设置和记录存放在固定位置，以后升级不用再手动搬
 
+### 截图 / Screenshots（3.6.0）
+
+<p align="center">
+  攻击条<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="攻击条" width="420">
+</p>
+
+<p align="center">
+  小花说话<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="小花说话" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
+<p align="center">
+  选关卡模式<br>
+  <img src="docs/screenshots/level-mode-menu.jpg" alt="选关卡模式" width="420">
+</p>
+
+<p align="center">
+  右键菜单<br>
+  <img src="docs/screenshots/menu.jpg" alt="右键菜单" width="420">
+</p>
+
+<p align="center">
+  躲子弹<br>
+  <img src="docs/screenshots/rain.png" alt="躲子弹" width="420">
+</p>
+
 ### 关卡模式
 
 3.6.0 新增。和下面的无限模式不一样：这里不是一直躲，而是一场有剧情的回合制战斗，一共一个教学关加 3 个关卡。
@@ -271,6 +303,38 @@ This is an unofficial fan project. Flowey and all original characters, art and s
 - **Chat** (from 3.4.0) — right-click → ACT → 聊天, type and press Enter to talk to Flowey; he answers one sentence per bubble, one expression per sentence. Needs your own API key, see [What's new in 3.4.0](#whats-new-in-340)
 - **One-click update** — Flowey tells you when a new version is out, and the tray gets an "Update to vX" entry that downloads, verifies, replaces and restarts for you (from 3.3.0 on; see [Upgrading to 3.3.0 and one-click update](#upgrading-to-330-and-one-click-update))
 - **Data survives upgrades** — from 3.2.0 on, settings and stats live in a fixed folder
+
+### Screenshots (3.6.0)
+
+<p align="center">
+  Attack bar<br>
+  <img src="docs/screenshots/attack-bar.jpg" alt="Attack bar" width="420">
+</p>
+
+<p align="center">
+  Flowey talks<br>
+  <img src="docs/screenshots/flowey-talks.png" alt="Flowey talks" width="420">
+</p>
+
+<p align="center">
+  GAME OVER<br>
+  <img src="docs/screenshots/game-over.png" alt="GAME OVER" width="420">
+</p>
+
+<p align="center">
+  Choosing level mode<br>
+  <img src="docs/screenshots/level-mode-menu.jpg" alt="Choosing level mode" width="420">
+</p>
+
+<p align="center">
+  Right-click menu<br>
+  <img src="docs/screenshots/menu.jpg" alt="Right-click menu" width="420">
+</p>
+
+<p align="center">
+  Dodging bullets<br>
+  <img src="docs/screenshots/rain.png" alt="Dodging bullets" width="420">
+</p>
 
 ### Level mode
 
