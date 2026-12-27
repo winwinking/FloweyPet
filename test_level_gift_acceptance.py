@@ -134,8 +134,8 @@ win._rows_kind = "item"
 check("没有面时 ITEM 栏只有派", [r for r, _ in win._rows()] == ["* 派"])
 win.ls.pasta = 1
 rows = win._rows()
-check("有面时 ITEM 栏多一行 'Papyrus的意面'", [r for r, _ in rows] == ["* 派", D.PASTA_NAME])
-check("名字放得下(行宽 150 逻辑像素)", win._text_width(D.PASTA_NAME) + 8 <= 150, win._text_width(D.PASTA_NAME))
+check("有面时 ITEM 栏多一行 '* Papyrus的意面'(和 '* 派' 一样带 '* ')", [r for r, _ in rows] == ["* 派", "* Papyrus的意面"] and D.PASTA_ROW == "* Papyrus的意面")
+check("名字放得下(行宽 150 逻辑像素)", win._text_width(D.PASTA_ROW) + 8 <= 150, win._text_width(D.PASTA_ROW))
 win.close()
 
 print("\nPASS=%d FAIL=%d" % (PASS, FAIL))

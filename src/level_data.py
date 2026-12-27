@@ -232,7 +232,8 @@ POOLS = (
 # text 以 "*" 开头的是叙述框;这些池整条都是叙述(占位文字也要写成 "* ...")
 # 派的数量(每次挑战)/ Papyrus 的意面。加新关时在 PIE_COUNTS 里加一项(不加按 1 个)。
 PIE_COUNTS = {1: 1, 2: 2, 3: 2}
-PASTA_NAME = "Papyrus的意面"  # ITEM 栏里显示的名字(量过: 90 逻辑像素宽,行宽 150 放得下)
+PASTA_NAME = "Papyrus的意面"  # 物品名
+PASTA_ROW = "* " + PASTA_NAME  # ITEM 栏里显示的那一行(和 "* 派" 一样带 "* ";量过: 约 104 逻辑像素宽,行宽 150 放得下)
 PASTA_HEAL = 15
 PASTA_FLIRT_CHOICES = (3, 4, 5)  # 每次挑战在第几次调情时送面(随机挑一个)
 

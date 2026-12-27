@@ -899,7 +899,7 @@ class LevelWindow(QWidget):
         if k == "item":
             rows = [(r, True) for r in ITEM_ROWS]
             if self.ls.pasta > 0:
-                rows.append((D.PASTA_NAME, True))  # 调情送的 Papyrus 的意面(送了、还没吃)
+                rows.append((D.PASTA_ROW, True))  # 调情送的 Papyrus 的意面(送了、还没吃)
             return rows
         if k == "over":
             return [(r, True) for r in OVER_ROWS]
@@ -998,7 +998,7 @@ class LevelWindow(QWidget):
             self._rows_kind = None
             self._resolve_player(out)
         elif k == "item":
-            if label == D.PASTA_NAME:
+            if label == D.PASTA_ROW:
                 out = self.ls.item_pasta()
             else:
                 had = self.ls.pie
