@@ -2052,9 +2052,9 @@ class LevelWindow(QWidget):
         if idx is not None:
             pm = sprites.appear_neutral_frames[idx]
         elif face == "neutral":
-            pm = sprites.idle_frames[0]  # 默认表情 = 桌面小花待机时的那张微笑(assets/idle 的第 0 帧,桌面 _enter_idle 用的同一张)
+            pm = sprites.get_face("smile", 0)  # 默认表情 = 桌面上那张正常的 smile(静止,不做待机动画);台词里写 neutral 的也画 smile
         else:
-            pm = sprites.get_face(face, 0)  # 台词 / 演出指定了别的表情: 照旧换,说完(face 回到 "neutral")再回待机微笑
+            pm = sprites.get_face(face, 0)  # 台词 / 演出指定了别的表情: 照旧换,说完(face 回到 "neutral")再回 smile
         if pfx["flash"] > 0 and int(pfx["flash"] * 40) % 2 == 0:
             pm = whitened(pm)
         p.save()
