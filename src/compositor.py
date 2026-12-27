@@ -43,7 +43,7 @@ BASE_SCALE = 4  # the 100% tier's upscale factor
 
 # 静止显示时用最后一帧的表情(第 12 轮): evil 的第 0 帧和 smile 是同一张图(笑脸),写了 evil 的台词会显示成笑脸;
 # 最后一帧才是坏笑到位的那张。桌面小花和关卡窗口都从 get_face(expr, 0) 取静止的表情图,所以只改这里一处。
-STILL_LAST_FRAME = ("evil",)
+STILL_LAST_FRAME = ("evil", "calm")  # calm 的第 0 帧和 neutral 的第 0 帧是同一张图(calm 共 2 帧)
 
 
 class SpriteBank:
