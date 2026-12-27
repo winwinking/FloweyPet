@@ -62,7 +62,7 @@ class _Audio:
 
 
 METHODS = (
-    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
+    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_on_level_zoom_changed", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
     "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
@@ -368,6 +368,13 @@ for lo_, hi_ in ((30, 90), (100, 170)):
 undertale_ui.screen_available_rect = _orig_screen
 
 a, b, c, d = D.ARENA_BOX
+pet = make_pet()
+pet.config["level_window_zoom"] = 1.25
+win = open_level(pet)
+check("第 8 轮: 开窗按 config['level_window_zoom'] 的倍数(放不下就夹到屏幕)", abs(win.zoom - min(1.25, win._max_zoom())) < 0.02, win.zoom)
+win.zoom_changed.emit(1.1)
+check("拖完大小: 只把大小写进 config['level_window_zoom'] 并存盘,不记位置", pet.config["level_window_zoom"] == 1.1 and pet.save_config.called and not any("pos" in k for k in pet.config))
+close_win(pet)
 # 窗口自己的发射点换算: 小花刚好在框里 -> 退回 SPEAKER_ORIGIN
 win = LevelWindow(progress=new_progress(), attached=True)
 win.move(100, 100)

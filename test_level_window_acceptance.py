@@ -161,7 +161,7 @@ check("附着在真小花上的窗口: 没有上方那块空地,尺寸 = 320 x L
 _att.close()
 img = win.render_frame()
 check("预览窗口画面 QImage = 640 x (131+112)*2 = 640x486 物理像素(UI 素材按物理 1x 画;上方 224 是小花区域)", (img.width(), img.height()) == (640, 486))
-check("窗口是固定大小", win.minimumSize() == win.maximumSize())
+check("第 8 轮: 预览 / 正式窗口可以拖边缩放(最小 = 默认大小、最大 >= 最小),附着布局(不再用)还是固定大小", win.minimumSize().width() == win.width() and win.maximumSize().width() >= win.minimumSize().width() and _att.minimumSize() == _att.maximumSize())
 check("窗口模块不碰小花本体/音频/统计/配置", not any(m in sys.modules for m in ("pet_window", "audio", "stats", "config", "dialogue_manager")))
 nt = make(always_on_top=False)
 check("always_on_top=False 时不带置顶", not (nt.windowFlags() & Qt.WindowType.WindowStaysOnTopHint))

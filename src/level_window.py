@@ -138,12 +138,17 @@ class LevelWindow(QWidget):
     fx = pyqtSignal(str, object)  # 演出指令(预览里用占位框演,第 3 轮 PetFx 接这个)
     run_event = pyqtSignal(str, object)  # 流程事件:"death" / "clear" / "bored" / "retry" ...
     progress_changed = pyqtSignal()  # 存档(self.progress)刚改过,该写盘了
+    zoom_changed = pyqtSignal(float)  # 用户拖边 / 角改完大小(鼠标松开)时发,参数 = 新的缩放倍数(1.0 = 默认大小);PetWindow 记进 config
 
     def __init__(self, level=1, scale=2, god=False, seed=None, always_on_top=True, assets=None, battle_assets=None,
                  parent=None, attached=False, sfx_play=None, sfx_stop=None, lines=None, ui_move=None,
-                 ui_select=None, state=None, counters=None, progress=None, entry="level", voice_play=None):
+                 ui_select=None, state=None, counters=None, progress=None, entry="level", voice_play=None, zoom=1.0):
         self._pin = always_on_top
         self._attached = bool(attached)
+        self._resizable = not self._attached  # 第 8 轮: 整块黑窗口可以拖边 / 角等比例缩放;旧的附着布局(不再用)还是固定大小
+        self._zoom = float(zoom) if isinstance(zoom, (int, float)) and not isinstance(zoom, bool) and zoom >= 1.0 else 1.0
+        self._rs = None  # 正在拖边 / 角: {"edges", "g", "geo"};正在拖窗口: {"g", "pos"}
+        self._drag = None
         self._oy = 0 if self._attached else PREVIEW_TOP  # 预览模式窗口上方多出来的高度(逻辑像素)
         self._draw_oy = 0.0  # 此刻画图用的竖直偏移(render_frame 里按画面设,_text / _phys_image 读它)
         self._sfx_play = sfx_play
@@ -276,9 +281,60 @@ class LevelWindow(QWidget):
         screen = QGuiApplication.primaryScreen()
         return screen.devicePixelRatio() if screen is not None else 1.0
 
+    def _base_size(self, dpr=None):
+        dpr = dpr if dpr and dpr > 0 else self._screen_dpr()
+        return W * SCALE / dpr, self._cur_h * SCALE / dpr
+
+    def _avail_rect(self):
+        screen = (QGuiApplication.screenAt(self.geometry().center()) if self.isVisible() else None) or QGuiApplication.primaryScreen()
+        return screen.availableGeometry() if screen is not None else QRect(0, 0, 1920, 1040)
+
+    def _max_zoom(self, bw=None, bh=None):
+        if bw is None:
+            bw, bh = self._base_size()
+        av = self._avail_rect()
+        return max(1.0, min(av.width() / bw, av.height() / bh))
+
     def _apply_size(self, dpr):
         dpr = dpr if dpr and dpr > 0 else 1.0
-        self.setFixedSize(int(round(W * SCALE / dpr)), int(round(self._cur_h * SCALE / dpr)))
+        bw, bh = self._base_size(dpr)
+        if not self._resizable:
+            self.setFixedSize(int(round(bw)), int(round(bh)))
+            return
+        # 最小 = 默认大小,最大 = 屏幕可用区域(宽高比不变);画面照旧按逻辑分辨率画一帧,再最近邻放大到窗口大小(paintEvent)
+        zmax = self._max_zoom(bw, bh)
+        self._zoom = max(1.0, min(self._zoom, zmax))
+        self.setMinimumSize(int(round(bw)), int(round(bh)))
+        self.setMaximumSize(max(int(round(bw)), int(bw * zmax)), max(int(round(bh)), int(bh * zmax)))
+        self.resize(int(round(bw * self._zoom)), int(round(bh * self._zoom)))
+
+    @property
+    def zoom(self):
+        return self._zoom
+
+    def set_zoom(self, zoom):
+        """缩放到 zoom 倍(夹在 [1, 屏幕放得下的最大倍数]),窗口左上角不动、放不下就整体挪回屏幕内。"""
+        if not self._resizable:
+            return
+        self._zoom = float(zoom)
+        self._apply_size(self.devicePixelRatioF() if self.isVisible() else self._screen_dpr())
+        self._clamp_to_screen()
+
+    def _clamp_to_screen(self):
+        if not self.isVisible():
+            return
+        av = self._avail_rect()
+        x = max(av.left(), min(self.x(), av.right() + 1 - self.width()))
+        y = max(av.top(), min(self.y(), av.bottom() + 1 - self.height()))
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._resizable:
+            bw, _ = self._base_size(self.devicePixelRatioF())
+            if bw > 0:
+                self._zoom = max(1.0, self.width() / bw)
 
     def _fit_height(self):
         """game over 画面(整窗黑底、大字 + 两行选项)比 70 高的框的窗口要高:进去时临时把窗口往下撑到放得下,出来(再来一次 / 换画面)
@@ -289,7 +345,9 @@ class LevelWindow(QWidget):
         self._cur_h = want
         self._frame = QImage(W * SCALE, want * SCALE, QImage.Format.Format_ARGB32_Premultiplied)
         self._apply_size(self._screen_dpr())
-        if self._attached and self.isVisible():
+        if self._resizable:
+            self._clamp_to_screen()
+        elif self._attached and self.isVisible():
             screen = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
             if screen is not None:
                 g = screen.availableGeometry()
@@ -1398,7 +1456,118 @@ class LevelWindow(QWidget):
         inp.left = any(k in self._keys for k in KEY_LEFT)
         inp.right = any(k in self._keys for k in KEY_RIGHT)
 
+    # ------------------------------------------------------------ 拖边 / 角缩放、按住小花那块区域拖动窗口
+    RESIZE_EDGE = 6  # 边缘感应区宽度(窗口像素);右上角 × 按钮优先,不被感应区挡住
+    EDGE_L, EDGE_R, EDGE_T, EDGE_B = 1, 2, 4, 8
+
+    def _wave_controls_mouse(self):
+        """弹幕进行中鼠标拿来控制红心: 这时不缩放、不拖窗口。"""
+        return self.mode == MODE_WAVE and not self._paused and self._battle is not None
+
+    def _on_close_button(self, pos):
+        x, y = self._to_logic(pos)
+        return self._close_rect().contains(QPointF(x, y))
+
+    def _edge_at(self, pos):
+        if not self._resizable or self._on_close_button(pos):
+            return 0
+        m, w, h = self.RESIZE_EDGE, self.width(), self.height()
+        e = 0
+        if pos.x() < m:
+            e |= self.EDGE_L
+        elif pos.x() >= w - m:
+            e |= self.EDGE_R
+        if pos.y() < m:
+            e |= self.EDGE_T
+        elif pos.y() >= h - m:
+            e |= self.EDGE_B
+        return e
+
+    def _in_flowey_strip(self, pos):
+        """窗口上方画小花的那一块(拖动窗口的把手)。game over 画面整窗黑底、没有这一块。"""
+        if not self._resizable or self._attached or self._gameover_view() or self._on_close_button(pos):
+            return False
+        return pos.y() * self._canvas_h() / float(max(1, self.height())) < self._oy
+
+    def _hover_cursor(self, pos):
+        e = self._edge_at(pos)
+        if e in (self.EDGE_L, self.EDGE_R):
+            return Qt.CursorShape.SizeHorCursor
+        if e in (self.EDGE_T, self.EDGE_B):
+            return Qt.CursorShape.SizeVerCursor
+        if e in (self.EDGE_L | self.EDGE_T, self.EDGE_R | self.EDGE_B):
+            return Qt.CursorShape.SizeFDiagCursor
+        if e:
+            return Qt.CursorShape.SizeBDiagCursor
+        return None
+
+    def _begin_resize_or_drag(self, event):
+        """左键按下: 在边 / 角上 -> 开始缩放;在小花那块区域 -> 开始拖窗口。返回 True = 这一下被它吃掉了。"""
+        if not self._resizable or self._wave_controls_mouse():
+            return False
+        gp = event.globalPosition()
+        e = self._edge_at(event.position())
+        if e:
+            self._rs = {"edges": e, "g": gp, "geo": QRect(self.geometry())}
+            return True
+        if self._in_flowey_strip(event.position()):
+            self._drag = {"g": gp, "pos": QPoint(self.x(), self.y())}
+            return True
+        return False
+
+    def _do_resize(self, gp):
+        s = self._rs
+        g = s["geo"]
+        e = s["edges"]
+        bw, bh = self._base_size(self.devicePixelRatioF())
+        ratio = bh / bw
+        dx, dy = gp.x() - s["g"].x(), gp.y() - s["g"].y()
+        cands = []
+        if e & (self.EDGE_L | self.EDGE_R):
+            cands.append(g.width() + (dx if e & self.EDGE_R else -dx))
+        if e & (self.EDGE_T | self.EDGE_B):
+            cands.append((g.height() + (dy if e & self.EDGE_B else -dy)) / ratio)
+        w = max(cands, key=lambda v: abs(v - g.width())) if cands else g.width()
+        w = int(max(self.minimumWidth(), min(self.maximumWidth(), round(w))))
+        h = int(round(w * ratio))
+        x = g.right() + 1 - w if e & self.EDGE_L else g.x()
+        y = g.bottom() + 1 - h if e & self.EDGE_T else g.y()
+        self.setGeometry(x, y, w, h)
+
+    def _end_resize_or_drag(self):
+        was = self._rs is not None
+        self._rs = None
+        self._drag = None
+        if was:
+            self._clamp_to_screen()
+            self.zoom_changed.emit(float(self._zoom))
+        return was
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and (self._rs is not None or self._drag is not None):
+            self._end_resize_or_drag()
+            return
+        super().mouseReleaseEvent(event)
+
+    def leaveEvent(self, event):
+        if self._rs is None and not self._wave_controls_mouse():
+            self.unsetCursor()
+        super().leaveEvent(event)
+
     def mouseMoveEvent(self, event):
+        if self._rs is not None:
+            self._do_resize(event.globalPosition())
+            return
+        if self._drag is not None:
+            d = self._drag
+            self.move(d["pos"] + (event.globalPosition() - d["g"]).toPoint())
+            return
+        if self._resizable and not self._wave_controls_mouse():
+            cur = self._hover_cursor(event.position())
+            if cur is not None:
+                self.setCursor(cur)
+            else:
+                self._apply_cursor()
         x, y = self._to_logic(event.position())
         if self.mode == MODE_WAVE and not self._paused and self._battle is not None:
             self._battle.point_to(x, y)
@@ -1424,6 +1593,8 @@ class LevelWindow(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._begin_resize_or_drag(event):
             return
         x, y = self._to_logic(event.position())
         pt = QPointF(x, y)

@@ -1806,12 +1806,13 @@ class PetWindow(QWidget):
             self._level_silent_close = False
             win = LevelWindow(
                 entry="auto", progress=self.stats.level_progress(), always_on_top=self._always_on_top, attached=False,
-                lines=self._get_level_lines(),
+                lines=self._get_level_lines(), zoom=self.config.get("level_window_zoom", 1.0),
                 sfx_play=self.audio.play_battle_sfx, sfx_stop=self.audio.stop_battle_music,
                 ui_move=self.audio.play_menu_move, ui_select=self.audio.play_menu_select,
                 voice_play=self.audio.play_level_voice,
             )
             win.progress_changed.connect(self.stats.save)  # 存档改了就立即写盘
+            win.zoom_changed.connect(self._on_level_zoom_changed)  # 拖边 / 角改了大小: 只记大小(config["level_window_zoom"]),不记位置
             win.closed.connect(self._on_battle_closed)
             self._battle_win = win
             self._reschedule_afk_timers()
@@ -1821,6 +1822,10 @@ class PetWindow(QWidget):
             QTimer.singleShot(0, lambda w=win: self._begin_level(w))
             return
         win.open_and_focus()
+
+    def _on_level_zoom_changed(self, zoom):
+        self.config["level_window_zoom"] = round(float(zoom), 4)
+        self.save_config(self.config)
 
     def _screen_avail_at(self, x, y):
         from undertale_ui import screen_available_rect
