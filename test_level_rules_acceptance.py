@@ -60,8 +60,6 @@ check("每颗伤害 3/4/5", [L[i].dmg for i in (1, 2, 3)] == [3, 4, 5])
 check("第一阶段回合数(固定) 2/3/3", [L[i].p1_rounds for i in (1, 2, 3)] == [2, 3, 3])
 check("第二阶段最少回合 4/6/8", [L[i].p2_min_rounds for i in (1, 2, 3)] == [4, 6, 8])
 check("进第三阶段要的动摇值 4/6/8", [L[i].sway_gate for i in (1, 2, 3)] == [4, 6, 8])
-check("弹幕时长: 第一阶段 5 秒、第三阶段 5 秒", all(L[i].p1_duration == 5.0 and L[i].p3_duration == 5.0 for i in (1, 2, 3)))
-check("弹幕时长: 第二阶段 7/8/9 秒", [L[i].p2_duration for i in (1, 2, 3)] == [7.0, 8.0, 9.0])
 check("第 1 关花样 rain ring aimed fan bounce wall", set(L[1].patterns) == {"rain", "ring", "aimed", "fan", "bounce", "wall"})
 check("第 2 关 = 第 1 关 + blueWall soul burst homing split", set(L[2].patterns) == set(L[1].patterns) | {"blueWall", "soul", "burst", "homing", "split"})
 check("第 3 关 = 第 2 关 + orangeWall spiral orbit laser boomerang shrink",

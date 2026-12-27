@@ -2,7 +2,7 @@
 """Acceptance tests for wiring the 关卡模式窗口 (LevelWindow, 时间线) into the pet (照 test_battle_pet_integration 改写):
 和躲颗粒共用同一个槽位 pet._battle_win(同一时间只有一个战斗窗口)、拦截闲聊/AFK/点击/拖动/右键、
 锁定/隐身/退出关窗(并且关窗以后不说 after_*)、置顶和 z 序、摆位、发射点(落在弹幕框里就用 SPEAKER_ORIGIN)、
-小花说话(said_line -> dm,说完回调 say_finished、弹幕中途的 hit 忙就丢)、演出信号接到 PetFx、
+小花说话(said_line -> dm,说完回调 say_finished、弹幕中途的 hit 忙就丢)、(桌面白气泡 / PetFx 已删)、
 存档改了就写盘、关窗以后桌面上的小花说 after_win / unlock_next / after_death / after_bored / after_quit。
 PetWindow 本体是 MagicMock 套上真方法(同 test_battle_pet_integration)。只在临时目录里写东西。
 
@@ -39,7 +39,6 @@ import topmost_keeper  # noqa: E402
 from battle_window import BattleWindow  # noqa: E402
 from dialogue_box import DialogueBox  # noqa: E402
 from dialogue_manager import PRI_CHAT, PRI_CLICK  # noqa: E402
-from level_bubble import LevelBubble  # noqa: E402
 from level_window import LevelWindow  # noqa: E402
 from pet_window import PetWindow, _battle_visible, _close_battle  # noqa: E402
 from topmost_keeper import TopmostKeeper  # noqa: E402
@@ -62,8 +61,8 @@ class _Audio:
 
 
 METHODS = (
-    "_position_level_window", "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_replay_level_deferred", "_level_hidden_guard", "_on_pomodoro_tick", "_on_show_requested", "_on_level_zoom_changed", "_show_pet_after_level", "_show_level_bubble", "_position_level_bubble", "_on_level_bubble_finished",
-    "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines", "_on_level_said_line",
+    "_level_body_cx", "_begin_level", "_screen_avail_at", "_hide_pet_for_level", "_replay_level_deferred", "_level_hidden_guard", "_on_pomodoro_tick", "_on_show_requested", "_on_level_zoom_changed", "_show_pet_after_level", 
+    "_on_fight_clicked", "is_battling", "_open_battle", "_open_level", "_get_level_lines",
     "_say_level_after_close", "_position_battle_window", "_on_battle_closed", "_on_battle_say", "_position_dialogue_box",
     "_on_idle_chat_tick", "_trigger_afk_unless_awaiting", "_apply_click_through", "_toggle_always_on_top",
     "_toggle_visible", "_begin_quit", "_apply_pet_scale", "mousePressEvent", "mouseMoveEvent", "contextMenuEvent",
@@ -112,8 +111,6 @@ def make_pet(x=310, y=200, w=BASE_W, h=BASE_H, progress=None):
     pet.flirt.is_confronting.return_value = False
     pet.game_detector.is_any_game_running.return_value = False
     pet.dm.busy = False
-    pet.level_bubble = LevelBubble(w, 1.75, _Audio(), True, pet_scale=1.0, min_font_px=15)
-    pet._level_bubble_waiting = False
     pet.stats.level_progress.return_value = progress if progress is not None else new_progress()
     for name in METHODS:
         setattr(pet, name, getattr(PetWindow, name).__get__(pet))
@@ -315,12 +312,12 @@ check("第 8 轮: 窗口摆到'窗口里的小花正好落在桌面真小花的�
       abs(ax - (900 + PW / 2.0)) <= 1.0 and abs(ay - (300 + PH)) <= 1.0, "%s %s" % (win.flowey_anchor_screen(), rect_of(win)))
 check("窗口是预览那套整块黑窗口: 默认大小 640 x (LH + 112) * 2", (win.width(), win.height()) == (640, (lw.LH + lw.PREVIEW_TOP) * 2) and win._oy == lw.PREVIEW_TOP)
 check("真小花藏起来了(setVisible(False)),还记着'因为关卡藏的'", pet.isVisible() is False and pet._level_pet_hidden is True)
-check("藏起来时他不说话: 对话框收掉、dm 被打断、白气泡收掉", pet.dm.cut_off.called and not pet.dialogue_box.isVisible() and not pet.level_bubble.isVisible())
+check("藏起来时他不说话: 对话框收掉、dm 被打断", pet.dm.cut_off.called and not pet.dialogue_box.isVisible())
 check("藏起来期间 is_battling() 仍为 True(战斗中拦掉的闲聊 / AFK / 点击 / 拖动 / 右键照旧拦)", pet.is_battling() is True)
 check("不挪真小花(只藏),也不再记 _level_saved_pos", not pet.move.called and pet._level_saved_pos is None)
 ox, oy = win.speaker_origin
 check("发射点 = 窗口里小花图的头(和预览一样,在框外面)", not (D.ARENA_BOX[0] <= ox <= D.ARENA_BOX[0] + D.ARENA_BOX[2] and D.ARENA_BOX[1] <= oy <= D.ARENA_BOX[1] + D.ARENA_BOX[3]), str(win.speaker_origin))
-check("白气泡 / 演出走窗口里的(没连桌面气泡、没连 PetFx): said_line / fx 信号没有接收者", win.receivers(win.said_line) == 0 and win.receivers(win.fx) == 0)
+check("白气泡 / 演出走窗口里的(没连桌面气泡): said_line / fx 信号没有接收者", win.receivers(win.said_line) == 0 and win.receivers(win.fx) == 0)
 check("说话声接 audio.play_level_voice", win._voice_play == pet.audio.play_level_voice)
 # 关窗: 真小花出现在窗口里那朵小花此刻所在的屏幕位置
 pet.move.reset_mock()
@@ -393,14 +390,12 @@ check("预览窗口(没有真小花)的发射点 = 预览里小花图的头(在�
 pv.close()
 
 # ===================================================================== 6 说话 / 演出: 第 8 轮起都在窗口里画
-# (桌面白气泡 LevelBubble / PetFx 桌面演出代码还在,但 PetWindow 不再为关卡窗口调用它们;下面验"确实没调用")
+# (桌面白气泡 LevelBubble / PetFx 桌面演出代码已删;下面验小花说话在窗口里的白气泡里)
 pet = make_pet()
 win = open_level(pet)
 pet.dm.speak.reset_mock()
 win._start_bubble("你好呀", 3.0, "smile")
-check("小花说话在窗口里的白气泡里(窗口自己有 _bubble),桌面白气泡 / 黑框 / dm 都不动", win._bubble is not None and not pet.level_bubble.isVisible() and not pet.dialogue_box.isVisible() and not pet.dm.speak.called)
-win.fx.emit("shake", ())
-check("演出信号没有接 PetFx(抖闪钻土飘字都是窗口里画)", not pet._fx.play.called)
+check("小花说话在窗口里的白气泡里(窗口自己有 _bubble),黑框 / dm 都不动", win._bubble is not None and not pet.dialogue_box.isVisible() and not pet.dm.speak.called)
 close_win(pet)
 
 # ===================================================================== 7 存档写盘
@@ -464,9 +459,8 @@ cw._choose_mercy()
 check("重打旧关通关: 没有新解锁(unlocked_new=0)", cw.unlocked_new == 0)
 cw.close()
 
-# 关窗清掉 PetFx
+# 关窗: 重置 AFK、记一次活动
 pet = make_pet()
-pet._fx = MagicMock()
 open_level(pet)
 close_win(pet)
 check("关窗后 _on_battle_closed 重置 AFK、记一次活动", pet._reschedule_afk_timers.call_count == 2 and pet.stats.record_activity.call_count == 2)

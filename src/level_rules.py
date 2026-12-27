@@ -494,7 +494,7 @@ class LevelState(object):
 
     def _duration(self):
         spec = self.spec
-        return D.WAVE_MAX  # 第 11 轮起波长由连放决定(最长 WAVE_MAX 秒),LevelDef 里的 p*_duration 只是旧值
+        return D.WAVE_MAX  # 第 11 轮起波长由连放决定(最长 WAVE_MAX 秒),(LevelDef 里原来的 p*_duration 已删)
 
     def _combo(self):
         """现在是第 3 关第二阶段的话,返回连招表里的序号(从 1 起),否则 None。"""

@@ -36,10 +36,8 @@ from api_settings_panel import ApiSettingsPanel
 import battle_rules
 from battle_lines import BattleLines, to_segments
 from battle_window import BattleWindow
-from level_bubble import LevelBubble
 from level_lines import LevelLines
 from level_window import LevelWindow
-from pet_fx import PetFx
 from chat_box import ChatBox
 from dialogue_arbiter import DialogueArbiter
 from config import DEFAULT_PET_SIZE_TIERS, DEFAULTS as CONFIG_DEFAULTS
@@ -162,9 +160,6 @@ def _close_battle(pet):
         if isinstance(win, LevelWindow):
             pet._level_silent_close = True  # 锁定/隐身/退出逼着关的:关窗以后不说 after_* (那几个动作自己有台词)
         win.close()
-    fx = getattr(pet, "_fx", None)
-    if isinstance(fx, PetFx):
-        fx.reset()  # 抖/闪白/钻土/飘字都停掉、归位(锁定/隐身/退出都经过这里)
 
 
 # Flowey's battle lines come from dialogues_battle.json (battle_lines.py), one
@@ -252,7 +247,6 @@ class PetWindow(QWidget):
         self._level_guard = QTimer(self)  # 兜底: 关卡窗口没走正常关窗流程就没了,真小花不能一直藏着(见 _level_hidden_guard)
         self._level_guard.setInterval(LEVEL_GUARD_MS)
         self._level_guard.timeout.connect(self._level_hidden_guard)
-        self._fx = PetFx(self)  # 关卡模式里小花挨刀的演出(抖/闪白/钻土/飘字/坏笑),见 pet_fx.py
         self._chat_session = None  # api_chat.ChatSession, created lazily by _get_chat_session; history lives in memory only
         self._chat_waiting = False  # a chat reply is on its way
         self._chat_sent_times = []  # clock readings of requests actually sent (local rate limit)
@@ -277,19 +271,6 @@ class PetWindow(QWidget):
             is_locked=lambda: self._locked,
         )
         self.dialogue_box.finished.connect(self._on_dialogue_finished)
-        # 关卡模式战斗中小花说话用的白色气泡(DialogueBox 的子类:打字/分页/换表情/说完回调都沿用,只换外观和摆法)
-        self.level_bubble = LevelBubble(
-            self.pet_display_width,
-            config.get("font_scale", 1.75),
-            audio,
-            self._always_on_top,
-            pet_scale=self.pet_scale,
-            min_font_px=config.get("bubble_min_font_size", 15),
-            screen_margin=config.get("bubble_screen_margin", 8),
-            is_locked=lambda: self._locked,
-        )
-        self.level_bubble.finished.connect(self._on_level_bubble_finished)
-        self._level_bubble_waiting = False  # 这一段说完要不要叫关卡窗口的 say_finished()(弹幕中途的 hit 不等)
         self.dialogue_box.hold_started.connect(self._on_dialogue_hold_started)
         self.dm.show_requested.connect(self._on_show_requested)
         self.dm.on_urgent_queued = self._on_urgent_line_queued
@@ -364,7 +345,7 @@ class PetWindow(QWidget):
             _close_chat(self)  # locking closes the chat box (it would otherwise be a live input on a locked pet)
             _close_api_panel(self)
             _close_battle(self)  # ...and the battle window
-        for w in (self, self.dialogue_box, self.pomodoro_display, self.level_bubble):
+        for w in (self, self.dialogue_box, self.pomodoro_display):
             set_click_through(w, on)
         # The tooltip's "（已锁定）" suffix follows the lock. Deferred to the event
         # loop: QSystemTrayIcon.setToolTip talks to the shell, and the caller may
@@ -386,7 +367,6 @@ class PetWindow(QWidget):
         self.save_config(self.config)
         apply_topmost(self, checked)
         self.dialogue_box.set_always_on_top(checked)
-        self.level_bubble.set_always_on_top(checked)
         self.pomodoro_display.set_always_on_top(checked)
         chat = getattr(self, "_chat_box", None)
         if chat is not None:
@@ -424,7 +404,7 @@ class PetWindow(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         pm = self.sprites.get_face("drag_face", 0) if self._dragging else self._base_pixmap
-        self._fx.paint(painter, pm)  # 没有演出时就是 drawPixmap(0, 0, pm)
+        painter.drawPixmap(0, 0, pm)
 
     # ------------------------------------------------------------- appear
     def _start_appear(self):
@@ -1327,12 +1307,6 @@ class PetWindow(QWidget):
             scale,
             self.config.get("bubble_min_font_size", 15),
         )
-        self.level_bubble.reconfigure(
-            self.pet_display_width,
-            self.config.get("font_scale", 1.75),
-            scale,
-            self.config.get("bubble_min_font_size", 15),
-        )
         chat = getattr(self, "_chat_box", None)
         if chat is not None:
             chat.reconfigure(
@@ -1876,7 +1850,6 @@ class PetWindow(QWidget):
         self._level_deferred = []
         self.dialogue_box.stop_immediately()
         self.dm.cut_off()
-        self.level_bubble.stop_immediately()
         self.pomodoro_display.hide_display()  # 番茄钟倒计时弹窗是独立窗口,小花藏了它不会跟着藏
         self.setVisible(False)
         self._level_guard.start()
@@ -1951,82 +1924,6 @@ class PetWindow(QWidget):
         except Exception:
             return self.width() / 2.0
 
-    def _position_level_window(self):
-        """关卡窗口贴在小花正下方(窗口上沿贴着小花的脚、水平居中对齐小花),看起来就是小花站在框上面。
-        小花离屏幕底边或侧边太近、放不下窗口时,先把小花挪到放得下的地方(原来的位置记在 _level_saved_pos,关窗后挪回去);
-        屏幕实在太小(小花 + 窗口一起放不进去)就尽量放,窗口夹在屏内、可能盖住小花脚。发射点 = 小花头部的屏幕位置换算。"""
-        from undertale_ui import screen_available_rect
-
-        win = getattr(self, "_battle_win", None)
-        if not isinstance(win, LevelWindow):
-            return
-        margin = self.config.get("bubble_screen_margin", 8)
-        pw, ph = self.width(), self.height()
-        ww, wh = win.width(), win.height()
-        bcx = self._level_body_cx()  # 小花身体的水平中心(窗口内坐标): 框的中心对准它,不是对准窗口矩形的中心
-        screen = screen_available_rect(self.x(), self.y(), pw, ph)
-        inner = screen.adjusted(margin, margin, -margin, -margin)
-        cx = self.x() + bcx
-        lo, hi = inner.left() + ww // 2, inner.right() + 1 - ww // 2
-        cx = (inner.center().x() if lo > hi else max(lo, min(cx, hi)))
-        px = int(round(cx - bcx))
-        py = min(self.y(), inner.bottom() + 1 - wh - ph)
-        py = max(py, inner.top())
-        if (px, py) != (self.x(), self.y()):
-            if self._level_saved_pos is None:
-                self._level_saved_pos = (self.x(), self.y())
-            self.move(px, py)
-        wx = int(round(px + bcx - ww / 2.0))
-        wy = py + ph
-        if wy + wh > inner.bottom() + 1:  # 放不下: 夹在屏内(会盖住小花的脚)
-            wy = max(inner.top(), inner.bottom() + 1 - wh)
-        wx = max(inner.left(), min(wx, inner.right() + 1 - ww)) if ww <= inner.width() else wx
-        win.move(wx, wy)
-        win.set_speaker_from_screen(px + bcx, py + ph * BATTLE_SPEAKER_Y_FRACTION)
-        self._position_dialogue_box()
-        if self.level_bubble.isVisible():
-            self._position_level_bubble()
-
-    def _on_level_said_line(self, text, face, pool):
-        """关卡窗口要小花说一段话(attached 模式)。一般的话排队(PRI_CHAT),说完回调 say_finished();
-        弹幕中途被打中的 hit 不等说完:小花正忙就丢,不忙就马上说(PRI_CLICK)。"""
-        if self._pending_quit:
-            return
-        segments = [{"text": text, "face": face}]
-        if pool == "hit":
-            if self.level_bubble.isVisible() or self.dm.busy:
-                return  # 小花正在说话: 这一句 hit 丢掉,不排队
-            self._show_level_bubble(segments, wait=False)
-            return
-        self._show_level_bubble(segments, wait=True)
-
-    def _show_level_bubble(self, segments, wait):
-        """用白气泡说一段(打字/分页/换表情照 DialogueBox);wait=True 时说完叫关卡窗口的 say_finished()。"""
-        if self.dialogue_box.isVisible():  # 平时的黑框还开着(比如刚打开关卡模式时的闲聊):先收掉
-            self.dialogue_box.stop_immediately()
-            self.dm.cut_off()
-        if self.state == State.IDLE and not self._dragging:
-            self.state = State.TALKING
-        self._level_bubble_waiting = bool(wait)
-        self._position_level_bubble()
-        self.level_bubble.start(segments, self._on_segment_face)
-
-    def _position_level_bubble(self):
-        pet_rect = QRect(self.x(), self.y(), self.width(), self.height())
-        win = getattr(self, "_battle_win", None)
-        avoid = [QRect(win.x(), win.y(), win.width(), win.height())] if isinstance(win, LevelWindow) and win.isVisible() else []
-        self.level_bubble.place_beside(pet_rect, avoid)
-
-    def _on_level_bubble_finished(self):
-        waiting = self._level_bubble_waiting
-        self._level_bubble_waiting = False
-        if self.state == State.TALKING and not self._dragging and not self.dialogue_box.isVisible():
-            self._enter_idle()
-        if waiting:
-            win = getattr(self, "_battle_win", None)
-            if isinstance(win, LevelWindow):
-                QTimer.singleShot(0, win.say_finished)  # 下一轮事件循环再叫(这一轮先让气泡收干净)
-
     def _say_level_after_close(self, win):
         """关窗以后桌面上的小花说的话(win 已经关了):刚通关 after_win(解锁了新关再接 unlock_next);game over 画面关的
         after_death;腻了结局之后 after_bored;打到一半关的 after_quit;其它(时间线画面、教学关里关)不说。"""
@@ -2044,9 +1941,6 @@ class PetWindow(QWidget):
     def _on_battle_closed(self):
         win = self._battle_win
         self._battle_win = None
-        fx = getattr(self, "_fx", None)
-        if isinstance(fx, PetFx):
-            fx.reset()  # 先收演出(抖到一半的话它会把小花归位到抖之前的位置),再挪回原位
         if isinstance(win, LevelWindow):
             self._show_pet_after_level(win)  # 先让真小花回到窗口里那朵小花的位置,再说关窗以后的话
             self._say_level_after_close(win)

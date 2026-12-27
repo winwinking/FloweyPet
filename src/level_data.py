@@ -12,7 +12,7 @@ from collections import namedtuple
 LevelDef = namedtuple(
     "LevelDef",
     "num hp dmg p1_rounds p2_min_rounds sway_gate patterns p1_script p1_aim_bias "
-    "p1_duration p2_duration p3_duration p2_kinds heal_scale",
+    "p2_kinds heal_scale",
 )
 
 _L1 = ("rain", "ring", "aimed", "fan", "bounce", "wall")
@@ -20,9 +20,9 @@ _L2 = _L1 + ("blueWall", "soul", "burst", "homing", "split")
 _L3 = _L2 + ("orangeWall", "spiral", "orbit", "laser", "boomerang", "shrink")
 
 LEVELS = {
-    1: LevelDef(1, 20, 3, 2, 4, 4, _L1, (("rain",), ("aimed",)), 0.4, 5.0, 7.0, 5.0, (1, 3, (2,)), 1.0),
-    2: LevelDef(2, 30, 4, 3, 6, 6, _L2, (("blueWall",), ("homing",), ("burst",)), 0.0, 5.0, 8.0, 5.0, (2, 1, (2,)), 1.5),
-    3: LevelDef(3, 30, 5, 3, 8, 8, _L3, (("orangeWall",), ("laser",), ("boomerang",)), 0.0, 5.0, 9.0, 5.0, (2, 3, (2, 3)), 2.0),
+    1: LevelDef(1, 20, 3, 2, 4, 4, _L1, (("rain",), ("aimed",)), 0.4, (1, 3, (2,)), 1.0),
+    2: LevelDef(2, 30, 4, 3, 6, 6, _L2, (("blueWall",), ("homing",), ("burst",)), 0.0, (2, 1, (2,)), 1.5),
+    3: LevelDef(3, 30, 5, 3, 8, 8, _L3, (("orangeWall",), ("laser",), ("boomerang",)), 0.0, (2, 3, (2, 3)), 2.0),
 }
 
 # ------------------------------------------------------------------ 时间线(选关画面)的数据

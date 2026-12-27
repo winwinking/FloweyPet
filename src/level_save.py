@@ -23,7 +23,6 @@ EXIT_AFTER_DEATH = "after_death"
 
 # opening() 的结果
 OPEN_TUTORIAL = "tutorial"
-OPEN_RESUME = "resume"
 OPEN_TIMELINE = "timeline"
 
 DEFAULT_PROGRESS = {
@@ -126,7 +125,7 @@ class LevelProgress(object):
         return self.data["clears"][str(level)]
 
     def opening(self):
-        """打开关卡模式时去哪:(OPEN_TUTORIAL, 0) / (OPEN_RESUME, 第几关) / (OPEN_TIMELINE, 0)。"""
+        """打开关卡模式时去哪:(OPEN_TUTORIAL, 0) / (OPEN_TIMELINE, 0)。"""
         if self.tutorial != TUTORIAL_DONE:
             return (OPEN_TUTORIAL, 0)
         # 第 10 轮: 教学关做完以后每次打开都先进时间线(以前上次在某一关中途关掉会直接回到那一关 = OPEN_RESUME)。

@@ -182,56 +182,6 @@ walk(json.load(open(ROOT / "dialogues_levels.json", encoding="utf-8")))
 check("台词里出现过的每个表情都归了组(evil 组是 talk 以外的那几个,其余都是 talk)", all(lb.voice_kind(f, "字") in ("talk", "evil") for f in faces) and lb.EVIL_VOICE_FACES <= faces | lb.EVIL_VOICE_FACES)
 
 
-# ===================================================================== 4 LevelBubble
-class Rec:
-    def __init__(self):
-        self.voice, self.blip, self.laugh = [], [], 0
-
-    def play_level_voice(self, kind, ch=None):
-        self.voice.append((kind, ch))
-
-    def play_blip_for_char(self, ch):
-        self.blip.append(ch)
-
-    def play_laugh(self):
-        self.laugh += 1
-
-    def __getattr__(self, name):
-        return lambda *a, **k: None
-
-
-def run_bubble(cls, segs):
-    rec = Rec()
-    box = cls(180, 1.75, rec, True, pet_scale=1.0, min_font_px=15)
-    faces_seen = []
-    done = []
-    box.finished.connect(lambda: done.append(1))
-    box.start(segs, faces_seen.append)
-    for _ in range(400):
-        if done:
-            break
-        QTest.qWait(30)
-    box.stop_immediately()
-    return rec, faces_seen, bool(done)
-
-
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "你好呀", "face": "neutral"}])
-check("白气泡: 说话每个字响一下、用 talk", done and [k for k, _ in rec.voice] == ["talk"] * 3 and [c for _, c in rec.voice] == list("你好呀") and not rec.blip, str(rec.voice))
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "好，吧!", "face": "neutral"}])
-check("白气泡: 标点也交给 audio 去滤(逐字都调 play_level_voice;audio 里空格标点不响)", done and [c for _, c in rec.voice] == list("好，吧!"))
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "撕破脸", "face": "evil"}])
-check("白气泡: 变脸以后(evil)换 evil 声音、而且不静音(平时的黑框这一段是静音的)", done and [k for k, _ in rec.voice] == ["evil"] * 3, str(rec.voice))
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "* 小花笑了", "face": "evil"}])
-check("白气泡: * 开头的叙述句用 narr 声音", done and all(k == "narr" for k, _ in rec.voice) and len(rec.voice) == len("* 小花笑了"), str(rec.voice))
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "一二三四五六", "face": ["neutral", "evil"]}])
-kinds = [k for k, _ in rec.voice]
-check("白气泡: 一段里中途换脸(neutral -> evil),声音跟着在中途换", done and kinds[0] == "talk" and kinds[-1] == "evil" and "talk" in kinds and "evil" in kinds, str(kinds))
-rec, fs, done = run_bubble(lb.LevelBubble, [{"text": "你好", "face": "smile"}, {"text": "再见", "face": "creepy"}])
-check("白气泡: 两段话,前一段 talk、后一段 evil", done and [k for k, _ in rec.voice] == ["talk", "talk", "evil", "evil"], str(rec.voice))
-# 日常桌宠的黑框: 这一轮不加声音
-rec, fs, done = run_bubble(DialogueBox, [{"text": "你好", "face": "neutral"}, {"text": "笑", "face": "evil"}])
-check("日常桌宠的黑框对话: 没有加关卡说话声(play_level_voice 一次都没调),照旧 blip / 变脸段静音 + 笑声", done and not rec.voice and rec.blip == list("你好") and rec.laugh == 1, "%s %s %s" % (rec.voice, rec.blip, rec.laugh))
-
 # ===================================================================== 5 叙述框(窗口里)
 spoken = []
 pr = level_save.LevelProgress()

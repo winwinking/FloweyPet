@@ -570,9 +570,6 @@ class LevelWindow(QWidget):
         kind, level = self.progress.opening()
         if kind == level_save.OPEN_TUTORIAL:
             self._enter_tutorial()
-        elif kind == level_save.OPEN_RESUME:
-            self._new_state(level)
-            self._begin_run(returning=True)
         else:
             self._enter_timeline()
 
