@@ -50,16 +50,25 @@ def after_wave(wave, hit):
     return _AFTER[(wave, bool(hit))]
 
 
-def make_battle(wave, rng, arena_box=D.ARENA_BOX, god=False):
+def make_battle(wave, rng, arena_box=D.ARENA_BOX, god=False, drop=None):
+    """drop: (x, y) = 友谊颗粒从这里进框(窗口里先从小花脸旁边掉下来,掉到这里);None = 老办法,从发射点出来。"""
     if wave == RING:
         director = ScriptedDirector([(0.3, "ring", {"gap": RING_GAP})], RING_DURATION)
         speed, count = RING_SPEED, 1.0
     elif wave in (PELLET1, PELLET2):
-        director = ScriptedDirector([(0.3, "drift")], PELLET_DURATION)
+        director = ScriptedDirector([(0.0 if drop else 0.3, "drift")], PELLET_DURATION)
         speed, count = 1.0, 0.25  # drift 默认 4 颗,x0.25 = 1 颗
     else:
         raise ValueError("unknown tutorial wave: %r" % (wave,))
-    return br.Battle(
+    b = br.Battle(
         "normal", rng=rng, god=god, speakers=[br.Speaker(D.SPEAKER_ORIGIN)], director=director, arena_box=arena_box,
         diff={"dmg": DAMAGE}, max_hp=HP, hp=HP, speed_mult=speed * D.LEVEL_SPEED_MULT, count_mult=count, endless=False, tune=D.LEVEL_TUNE,
     )
+    if drop is not None and wave in (PELLET1, PELLET2):
+        b.drop_from = (float(drop[0]), float(drop[1]))
+    return b
+
+# 第 12 轮: 友谊颗粒在窗口里先悬在小花脸旁边(说到哪一句时出现: 池名 -> 第几个 say 段),话说完后像有重力一样越掉越快掉进框里
+HOVER_AT = {"tut_intro": 2, "tut_miss1": 1}  # 第一颗: "看见这个白色的东西了吗？这是友谊颗粒";第二颗: "好心的我再给你一颗"
+HOVER_DX = -26.0  # 悬在发射点(小花的头)左边 26 逻辑像素(右边是白气泡)
+GRAVITY = 320.0  # 逻辑像素 / 秒^2: 从脸旁边落到框顶(约 60 像素)约 0.6 秒,到框顶时 v 约 190 像素/秒

@@ -253,6 +253,7 @@ class LevelWindow(QWidget):
         self._shard_rng = random.Random(0)
 
         # 教学关:不为 None = 正在教学(值是当前这一波:level_tutorial.PELLET1 / PELLET2 / RING)
+        self._tut_pellet = None  # 教学关里悬着 / 掉着的友谊颗粒(还没进框)
         self._tut = None
         self._unlocked_new = 0  # 这次通关新解锁的关号(0 = 没有新解锁),关窗以后小花说 unlock_next 用
         self._hp_override = None  # 不为 None 时 HP 行显示它(教学关被撞:台词说到一半血条才归零)
@@ -611,17 +612,66 @@ class LevelWindow(QWidget):
         self.progress.begin_tutorial()
         self._save()
         pool, wave = level_tutorial.opening(resume)
+        self._tut_pellet = None
         self._tut = wave
         self.run_event.emit("tutorial", {"resume": resume})
-        self._run(self._pool_steps(pool), lambda: self._tut_morph(wave))
+        self._run(self._tut_pool_steps(pool), lambda: self._tut_morph(wave))
 
     def _tut_morph(self, wave):
         self._tut = wave
         self.mode = MODE_MORPH
+        if self._tut_pellet is not None:  # 第 12 轮: 话说完了,悬着的友谊颗粒开始往下掉;框同时变形,两样都到位才开打
+            self._tut_pellet["phase"] = "fall"
+            self._tut_pellet["wave"] = wave
+            self.morph_to(ARENA_BOX, self._tut_try_begin)
+            return
         self.morph_to(ARENA_BOX, lambda: self._tut_begin(wave))
 
+    def _tut_pellet_show(self):
+        """友谊颗粒出现在小花脸旁边,悬着不动。"""
+        ox, oy = self._speaker_origin
+        self._tut_pellet = {"x": float(ox) + level_tutorial.HOVER_DX, "y": float(oy), "vy": 0.0, "phase": "hover", "wave": None}
+
+    def _tut_pool_steps(self, pool):
+        """教学关的台词: 池里到了该出现友谊颗粒的那一句,先让颗粒出现(悬在小花脸旁边)。"""
+        steps = self._pool_steps(pool)
+        at = level_tutorial.HOVER_AT.get(pool)
+        if at is None:
+            return steps
+        n = -1
+        for i, s in enumerate(steps):
+            if s[0] == "say":
+                n += 1
+                if n == at:
+                    steps.insert(i, ("call", self._tut_pellet_show))
+                    break
+        return steps
+
+    def _advance_tut_pellet(self, dt):
+        tp = self._tut_pellet
+        if tp is None or tp["phase"] != "fall":
+            return
+        a = self._arena
+        tp["vy"] += level_tutorial.GRAVITY * dt  # 重力: 越掉越快
+        tp["y"] += tp["vy"] * dt
+        tx = min(max(tp["x"], a.target[0] + 8.0), a.target[0] + a.target[2] - 8.0)  # 发射点离框太远时边掉边挪进框的宽度里
+        tp["x"] += (tx - tp["x"]) * min(1.0, dt * 8.0)
+        top = float(a.target[1])
+        if tp["y"] >= top:
+            tp["y"] = top
+            tp["landed"] = True
+        self._tut_try_begin()
+
+    def _tut_try_begin(self):
+        tp = self._tut_pellet
+        if tp is None or tp.get("wave") is None or not tp.get("landed") or self._morphing() or self.mode != MODE_MORPH:
+            return
+        self._tut_begin(tp["wave"])
+
     def _tut_begin(self, wave):
-        self._battle = level_tutorial.make_battle(wave, self._script_rng, arena_box=ARENA_BOX, god=self._god)
+        tp, self._tut_pellet = self._tut_pellet, None
+        drop = (tp["x"], tp["y"]) if tp is not None else None
+        self._battle = level_tutorial.make_battle(wave, self._script_rng, arena_box=ARENA_BOX, god=self._god, drop=drop)
         self._battle.start()
         self._keys.clear()
         self.mode = MODE_WAVE
@@ -666,7 +716,7 @@ class LevelWindow(QWidget):
         self.morph_to(TEXT_BOX)
         self._apply_cursor()
         if nxt.wave is not None:
-            self._run(self._pool_steps(nxt.pool), lambda: self._tut_morph(nxt.wave))
+            self._run(self._tut_pool_steps(nxt.pool), lambda: self._tut_morph(nxt.wave))
             return
         self._tut_finished()
         self._run(self._pool_steps(nxt.pool), self._tut_to_level1)
@@ -1318,6 +1368,7 @@ class LevelWindow(QWidget):
     def _reset_window_state(self):
         """再来一次 / 下一关 / 换画面:窗口这边的演出、弹幕、计时全部清掉。"""
         self._tut = None
+        self._tut_pellet = None
         self._hp_override = None
         self._after_dying = None
         self._battle = None
@@ -1399,6 +1450,7 @@ class LevelWindow(QWidget):
             if self._shatter["t"] >= SHATTER_S:
                 self._shatter = None
                 self._mercy_hold_normal = False
+        self._advance_tut_pellet(dt)
         if self.mode == MODE_WAVE:
             self._advance_wave(dt)
         elif self.mode == MODE_BAR:
@@ -1933,6 +1985,7 @@ class LevelWindow(QWidget):
         if not self._attached:
             self._draw_flowey_preview(p)
             self._draw_speaker_pellets(p)
+        self._draw_tut_pellet(p)
         self._draw_overlay(p)
         self._draw_close(p)
         p.end()
@@ -2065,6 +2118,20 @@ class LevelWindow(QWidget):
         self._draw_pellets(p, snap, speaker=False)  # 不是从小花发出的: 只在框里画
         p.restore()
         self._draw_soul(p, snap)
+
+    def _draw_tut_pellet(self, p):
+        """教学关悬着 / 掉着的友谊颗粒(还没进框): 画在小花脸旁边到框顶之间,到框顶就交给战斗(那时它已经是战斗里的颗粒)。"""
+        tp = getattr(self, "_tut_pellet", None)
+        if tp is None or self._gameover_view():
+            return
+        img = self._battle_assets.pellet("white")
+        half = 6.0 * D.LEVEL_TUNE["pellet_size"] * PELLET_DRAW_K
+        p.save()
+        p.translate(0, self._view_oy())
+        p.translate(tp["x"], tp["y"])
+        p.rotate(90.0)
+        p.drawImage(QRectF(-half, -half, half * 2, half * 2), img)
+        p.restore()
 
     def _draw_speaker_pellets(self, p):
         """从小花(发射点)发出的颗粒(fan 等): 在小花和框之间那一段也画出来,看得见它们从小花那里飞进框。画在小花图下面一条之外、

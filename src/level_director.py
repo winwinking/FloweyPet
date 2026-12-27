@@ -29,7 +29,7 @@ def _start_drift(bt):
 
 
 def _task_drift(bt, p):
-    ox, oy = bt.speakers[0].origin
+    ox, oy = getattr(bt, "drop_from", None) or bt.speakers[0].origin  # 教学关(第 12 轮): 友谊颗粒从小花脸旁边掉下来,进框的位置
     a = math.atan2(bt.soul.y - oy, bt.soul.x - ox)
     sp = bt.v() * DRIFT_SPEED_K
     bt.add(ox, oy, math.cos(a) * sp, math.sin(a) * sp)
