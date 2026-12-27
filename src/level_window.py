@@ -190,6 +190,7 @@ class LevelWindow(QWidget):
             counters = self._counters_from(progress)
         self.ls = state if state is not None else lr.LevelState(level, seed=None if seed is None else seed + 1000, counters=counters)
         self._pool_index = {}  # 池名 -> 固定取第几条(open_replay 按通关次数)
+        self.ls.met = progress.data["pellets_met"]  # 蓝 / 橙 / 绿子弹见过几次按整个存档算
 
         self.mode = MODE_SCRIPT
         self._started = False
@@ -590,6 +591,7 @@ class LevelWindow(QWidget):
         """换一个新的 LevelState(换关/从时间线开挑战),计数沿用。"""
         seed = None if self._seed is None else self._seed + 1000 + level
         self.ls = lr.LevelState(level, seed=seed, counters=self.ls.counters)
+        self.ls.met = self.progress.data["pellets_met"]  # 蓝 / 橙 / 绿子弹见过几次按整个存档算
 
     def _begin_run(self, returning=False):
         """开(或回到)当前这一关的挑战:记进存档,开场白,然后进玩家回合。"""

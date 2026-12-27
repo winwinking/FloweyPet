@@ -577,7 +577,16 @@ def forced(level, key, phase=2):
 
 check("第 2 关第一次出现蓝颗粒(blueWall)说 new_pellet_blue", forced(2, "blueWall").plan_wave(random.Random(1)).pre_say == "new_pellet_blue")
 check("第 3 关第一次出现橙颗粒(orangeWall)说 new_pellet_orange", forced(3, "orangeWall").plan_wave(random.Random(1)).pre_say == "new_pellet_orange")
-check("第 1 关 wall 没有讲解;第 3 关蓝颗粒不再讲(第 2 关讲过)", forced(1, "wall").plan_wave(random.Random(1)).pre_say is None and forced(3, "blueWall").plan_wave(random.Random(1)).pre_say is None)
+def _met(level, key, m):
+    s = forced(level, key)
+    s.met = m
+    return s.plan_wave(random.Random(1)).pre_say
+
+
+# 第 12 轮: 旧: 第 3 关蓝颗粒永远不讲(只有第 2 关讲); 新: 按整个存档的见过次数(第 2 关已见 1 次 -> 第 3 关再见是第 2 次 = explain_again 吐槽; 见过 2 次以上 = 不说)
+check("第 1 关 wall 没有讲解;第 3 关蓝颗粒不再讲解(第 2 关讲过: 存档见过 1 次 -> 吐槽 explain_again, 2 次 -> 不说)",
+      forced(1, "wall").plan_wave(random.Random(1)).pre_say is None and _met(3, "blueWall", {"blue": 1, "orange": 0, "green": 0}) == "explain_again"
+      and _met(3, "blueWall", {"blue": 2, "orange": 0, "green": 0}) is None)
 s = forced(2, "blueWall")
 s.plan_wave(random.Random(1))
 check("蓝颗粒讲过之后不再讲", s.plan_wave(random.Random(1)).pre_say is None)

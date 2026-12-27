@@ -286,6 +286,9 @@ class LevelState(object):
         self.last_wave_green = False
         self.heal_turn = 0
         self.seen_blue = self.seen_orange = self.seen_green = False
+        # 第 12 轮: 整个存档里每种颜色见过几次(0 = 讲解 new_pellet_X, 1 = 吐槽 explain_again, 2 以上 = 不说)。
+        # 窗口把它换成存档里的那个 dict(改了就是改存档);单独用 LevelState 时是一份空的。每次挑战(每个 LevelState)里每种颜色最多算一次。
+        self.met = {"blue": 0, "orange": 0, "green": 0}
         self.strong_said_last = False
         self._acted = False
         self._flirted_now = False
@@ -593,6 +596,11 @@ class LevelState(object):
         self.last_plan = plan
         return plan
 
+    def _explain_pool(self, color):
+        """这种颜色按整个存档算: 第一次 = 原来的讲解,第二次 = explain_again 吐槽一句,第三次起 = 不说。"""
+        n = self.met.get(color, 0)
+        return ("new_pellet_" + color, "explain_again")[n] if n < 2 else None
+
     def _pre_say(self, types):
         """小花出手前最多再说一句。优先级:退回第二阶段 > 第 4/6 刀警告 > 第三阶段等你点 MERCY > 新颗粒讲规则 >
         状态台词(连续 2 波完美) > 第三阶段混绿颗粒 > 第一阶段(调情反击 / 50% 主动撩你)。"""
@@ -604,22 +612,17 @@ class LevelState(object):
         elif self.phase == PHASE_3 and self.p3_no_mercy >= D.P3_WAITING_ROUNDS:
             said = "phase3_waiting"
         if said is None:
-            fresh = None
-            if "blue" in types and self.level == 2 and not self.seen_blue:
-                fresh = "new_pellet_blue"
-            elif "orange" in types and self.level == 3 and not self.seen_orange:
-                fresh = "new_pellet_orange"
-            elif "green" in types and not self.seen_green:
-                fresh = "new_pellet_green"
-            if fresh:
-                said = fresh
-        # 出手前"见过"的颗粒类型就算讲过了(不管这次说的是不是它)
-        if "blue" in types and self.level == 2:
-            self.seen_blue = True
-        if "orange" in types and self.level == 3:
-            self.seen_orange = True
-        if "green" in types:
-            self.seen_green = True
+            for color in ("blue", "orange", "green"):
+                if color in types and not getattr(self, "seen_" + color):
+                    say_it = self._explain_pool(color)
+                    if say_it:
+                        said = say_it
+                        break
+        # 出手前"见过"的颗粒类型就算遇到过了(不管这次说的是不是它);存档里的次数 +1(第 3 次起不再说)
+        for color in ("blue", "orange", "green"):
+            if color in types and not getattr(self, "seen_" + color):
+                setattr(self, "seen_" + color, True)
+                self.met[color] = min(2, self.met.get(color, 0) + 1)
         if said is None and self.perfect_streak >= 2 and not self.strong_said_last:
             said = "state_strong"
             self.strong_said_last = True

@@ -35,7 +35,7 @@ def check(name, cond, detail=""):
 DEF = {"tutorial": "new", "unlocked": 0, "clears": {"1": 0, "2": 0, "3": 0}, "deaths_total": 0, "run_level": 0,
        "deaths_run": 0, "last_exit": "clean", "pies_ever": 0,
        # 第 12 轮新字段(旧存档没有 = 都没遇到过)
-       "fight_first_done": 0, "phases_seen": {"p2_1": 0, "p2_2": 0, "p2_3": 0, "p3_1": 0, "p3_2": 0, "p3_3": 0}}
+       "fight_first_done": 0, "pellets_met": {"blue": 0, "orange": 0, "green": 0}, "phases_seen": {"p2_1": 0, "p2_2": 0, "p2_3": 0, "p3_1": 0, "p3_2": 0, "p3_3": 0}}
 
 # ================================================================ 默认值和清洗
 check("默认值", ls.DEFAULT_PROGRESS == DEF and stats_mod.DEFAULTS["level_progress"] == DEF)
@@ -46,7 +46,7 @@ bad = {"tutorial": "x", "unlocked": 9, "clears": {"1": -1, "2": True, "3": "4"},
 check("类型或取值坏了逐项退回默认,不认识的键丢掉", ls.clean(bad) == DEF, str(ls.clean(bad)))
 good = {"tutorial": "done", "unlocked": 2, "clears": {"1": 3, "2": 0, "3": 0}, "deaths_total": 7, "run_level": 2,
         "deaths_run": 4, "last_exit": "after_death", "pies_ever": 2,
-        "fight_first_done": 1, "phases_seen": {"p2_1": 1, "p2_2": 0, "p2_3": 0, "p3_1": 1, "p3_2": 0, "p3_3": 0}}
+        "fight_first_done": 1, "pellets_met": {"blue": 2, "orange": 1, "green": 0}, "phases_seen": {"p2_1": 1, "p2_2": 0, "p2_3": 0, "p3_1": 1, "p3_2": 0, "p3_3": 0}}
 check("好的数据原样保留", ls.clean(good) == good)
 p = ls.LevelProgress()
 p.data["clears"]["1"] = 5
