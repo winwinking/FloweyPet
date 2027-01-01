@@ -19,10 +19,10 @@ def check(name, cond, extra=""):
     global passed, failed
     if cond:
         passed += 1
-        print("PASS", name)
+        print("[PASS]", name)
     else:
         failed += 1
-        print("FAIL", name, extra)
+        print("[FAIL]", name, extra)
 
 
 class FakeDT(datetime):
