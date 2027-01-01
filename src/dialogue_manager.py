@@ -737,12 +737,12 @@ class DialogueManager(QObject):
 
     def _submit(self, category, segments, priority, bypass_interval=False):
         if segments is None:
-            return
+            return False
         if not bypass_interval and priority <= PRI_NEGLECT and self._within_min_interval():
-            return  # too soon after the last automatic line; drop it
+            return False  # too soon after the last automatic line; drop it
         if self.busy:
             if priority == PRI_CLICK:
-                return  # clicks never interrupt or queue
+                return False  # clicks never interrupt or queue
             self._queue.append((priority, category, segments))
             self._queue.sort(key=lambda t: -t[0])
             if priority > PRI_CHAT and self.on_urgent_queued is not None:
@@ -750,8 +750,9 @@ class DialogueManager(QObject):
                     self.on_urgent_queued()
                 except Exception:  # noqa: BLE001 - a hook must never break speaking
                     log_exception("dialogue_manager: on_urgent_queued")
-            return
+            return False
         self._show(category, segments, priority)
+        return True
 
     def _show(self, category, segments, priority=PRI_CHAT):
         self.busy = True
@@ -947,17 +948,28 @@ class DialogueManager(QObject):
                 self._submit("click_egg", segments, PRI_CLICK, bypass_interval=True)
                 return
 
-        if now.hour == 0 and now.minute == 0:
-            self._submit("click_midnight", self._pick("click_midnight"), PRI_CLICK, bypass_interval=True)
+        # 特殊时刻每天只说一次(标记存 config,格式 %Y-%m-%d)。点击台词在对话框忙时会被
+        # _submit 丢掉,所以标记在 _submit 确认真的说出来之后才写;今天说过了就往下走。
+        today_str = now.strftime("%Y-%m-%d")
+        if now.hour == 0 and now.minute == 0 and cfg.get("greeted_midnight_date") != today_str:
+            if self._submit("click_midnight", self._pick("click_midnight"), PRI_CLICK, bypass_interval=True):
+                cfg["greeted_midnight_date"] = today_str
+                self.save_config(cfg)
             return
-        if now.hour == 3 and now.minute == 33:
-            self._submit("click_3_33am", self._pick("click_3_33am"), PRI_CLICK, bypass_interval=True)
+        if now.hour == 3 and now.minute == 33 and cfg.get("greeted_333_date") != today_str:
+            if self._submit("click_3_33am", self._pick("click_3_33am"), PRI_CLICK, bypass_interval=True):
+                cfg["greeted_333_date"] = today_str
+                self.save_config(cfg)
             return
-        if now.month == 1 and now.day == 1:
-            self._submit("click_new_year", self._pick("click_new_year"), PRI_CLICK, bypass_interval=True)
+        if now.month == 1 and now.day == 1 and cfg.get("greeted_newyear_date") != today_str:
+            if self._submit("click_new_year", self._pick("click_new_year"), PRI_CLICK, bypass_interval=True):
+                cfg["greeted_newyear_date"] = today_str
+                self.save_config(cfg)
             return
-        if (now.month, now.day) == (12, 25):
-            self._submit("click_holiday", self._pick("click_holiday"), PRI_CLICK, bypass_interval=True)
+        if (now.month, now.day) == (12, 25) and cfg.get("greeted_christmas_date") != today_str:
+            if self._submit("click_holiday", self._pick("click_holiday"), PRI_CLICK, bypass_interval=True):
+                cfg["greeted_christmas_date"] = today_str
+                self.save_config(cfg)
             return
         bday = cfg.get("birthday")
         today_md = now.strftime("%m-%d")

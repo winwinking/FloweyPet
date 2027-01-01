@@ -82,6 +82,10 @@ DEFAULTS = {
     "greeted_streaks": [],     # which streak milestones already shown
     "greeted_click_milestones": [],  # which total_clicks milestones (special_milestone_*) already shown
     "greeted_birthday_date": None,
+    "greeted_newyear_date": None,   # 元旦/圣诞/0:00/3:33 点击特殊台词: 当天说过就不再说(%Y-%m-%d)
+    "greeted_christmas_date": None,
+    "greeted_midnight_date": None,
+    "greeted_333_date": None,
     "pomodoro": {
         "focus_minutes": 25,
         "break_minutes": 5,
