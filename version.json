@@ -1,9 +1,9 @@
 {
-  "version": "3.6.0",
-  "url": "https://github.com/winwinking/FloweyPet/releases/tag/v3.6.0",
-  "line": "3.6.0关卡模式已更新。……桀桀",
-  "face": "evil",
-  "zip_url": "https://github.com/winwinking/FloweyPet/releases/download/v3.6.0/FloweyPet-v3.6.0.zip",
-  "sha256": "40a27cbcbade5b1d1ab57d2a3b303eac601e4ca9fc8412513ce4091049635052",
-  "size": 43332552
+  "version": "3.6.1",
+  "url": "https://github.com/winwinking/FloweyPet/releases/tag/v3.6.1",
+  "line": "更新好了。元旦台词一年只说一次了。……刚才那几十遍，你就当没听见。",
+  "face": "n_left_glance",
+  "zip_url": "https://github.com/winwinking/FloweyPet/releases/download/v3.6.1/FloweyPet-v3.6.1.zip",
+  "sha256": "a471cca65f56b6e7ef421df3b125007db1047d1eb0a84bcd2a2f9ff240e0966b",
+  "size": 43333912
 }

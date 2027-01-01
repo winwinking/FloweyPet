@@ -108,6 +108,11 @@ FloweyPet 是一只住在你 Windows 桌面上的、话很多的 Flowey（《传
 - **声音**：战斗里的音效（被打中、回血、红心变蓝、心碎）和被打倒后的 game over 音乐，受「存档点 → 静音」和「音量」管，打开静音时正在放的音乐会立刻停。战斗菜单里选择、确认时的"嘀 / 咔"，受「存档点 → 界面音效」开关管。
 - **战斗中的小花**：他在专心看你躲，不理你的点击、拖动和右键，也不会随机闲聊；他会在战斗里说话（开局、被打中、撑过 1 / 5 / 10 分钟、被打倒、破纪录），台词在 `dialogues_battle.json` 里，可以直接改。隐身、锁定、退出小花时，战斗窗口会自动关掉。
 
+### 3.6.1 更新内容
+
+- **修复**：元旦、圣诞当天，每次点击小花都说节日台词。现在每天只说一次，重启后也不会重复
+- **修复**：0:00、3:33 的彩蛋台词，在那一分钟内每次点击都会重复出现。现在每天只说一次
+
 ### 3.6.0 更新内容
 
 - **新增「关卡模式」**：右键「战斗 → * 关卡模式」。一个教学关加 3 个关卡，完整的回合制战斗（FIGHT / ACT / ITEM / MERCY）、小花三个阶段的台词和弹幕、时间线选关、进度存档。玩法见[关卡模式](#关卡模式)
@@ -366,6 +371,11 @@ Right-click Flowey → 战斗 (FIGHT) → 无限模式 (endless mode) to play a 
 - **Records** — your longest survival time is saved separately for each difficulty and shown under right-click → ITEM (物品) → 记录; it is still there after you quit and restart Flowey.
 - **Sound** — the battle sound effects (hit, heal, heart turns blue, heart breaks) and the game-over music follow SAVE (存档点) → 静音 (mute) and 音量 (volume); turning mute on stops music that is playing right away. The small "blip / click" sounds in the battle menu follow the 界面音效 (UI sounds) switch.
 - **Flowey during a battle** — he is busy watching you dodge: he ignores clicks, dragging and right-clicks, and stops his random chatter. He does talk during the battle (start, getting hit, surviving 1 / 5 / 10 minutes, being defeated, a new record); the lines are in `dialogues_battle.json`, which you can edit. The battle window closes by itself when you hide, lock or quit Flowey.
+
+### What's new in 3.6.1
+
+- **Fixed** — on New Year's Day and Christmas Day, every click on Flowey got the holiday line. He now says it once a day, and restarting does not make him repeat it
+- **Fixed** — the 0:00 and 3:33 easter-egg lines were repeated on every click within that minute. He now says each of them once a day
 
 ### What's new in 3.6.0
 
